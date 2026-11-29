@@ -2,8 +2,13 @@
 name = "moto"
 version = "0.1.0"
 edition = "2024"
+license = "MPL-2.0"
 
 [dependencies]
 euclid = "0.22.14"
+gleam = "0.15" # Keep in sync with Servo version
 iced = { version = "0.14.0", features = ["image"] }
+iced_aw = { version = "0.14.0", features = ["full"] }
 servo = "0.8.0"
+surfman = "0.14.0"
+url = "2.5.9"
