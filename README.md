@@ -24,4 +24,4 @@ There's not really much set in stone! As experimentation here continues, the hop
 
 ## Development
 
-See [Servo's requirements for building](https://book.servo.org/hacking/setting-up-your-environment.html). Otherwise you should just be able to do `cargo build` and `cargo run`.
+See [Servo's requirements for building](https://book.servo.org/building/building.html). Otherwise you should just be able to do `cargo build` and `cargo run`.
