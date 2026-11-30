@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+use iced::event::Event;
 use iced::mouse::Cursor;
 use iced::wgpu::Origin3d;
 use iced::wgpu::TextureAspect::All;
+use iced::widget::Action;
 use iced::widget::shader::{Pipeline, Primitive, Program, Viewport};
 use iced::{Rectangle, wgpu};
 use servo::RenderingContext;
@@ -75,11 +79,30 @@ impl SharedFrame {
 
 pub struct ServoProgram {
     pub frame: Arc<SharedFrame>,
+    pub viewport_size: Rc<Cell<(u32, u32)>>,
 }
 
 impl Program<MotoMessage> for ServoProgram {
     type State = ();
     type Primitive = ServoPrimitive;
+
+    fn update(
+        &self,
+        _state: &mut Self::State,
+        _event: &Event,
+        bounds: Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Option<Action<MotoMessage>> {
+        let size = (bounds.width.round() as u32, bounds.height.round() as u32);
+        if self.viewport_size.replace(size) == size {
+            return None;
+        }
+
+        Some(Action::publish(MotoMessage::ViewportResized(
+            size.0, size.1,
+        )))
+    }
+
     fn draw(&self, _: &(), _: Cursor, _: Rectangle) -> ServoPrimitive {
         ServoPrimitive {
             frame: self.frame.clone(),

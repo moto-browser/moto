@@ -17,12 +17,12 @@ impl MotoWebViewDelegate {
     pub fn new(
         address_bar: Rc<RefCell<String>>,
         cursor_state: Rc<Cell<Cursor>>,
-        frame_dirty: Rc<Cell<bool>>
+        frame_dirty: Rc<Cell<bool>>,
     ) -> Self {
         Self {
             address_bar,
             cursor_state,
-            frame_dirty
+            frame_dirty,
         }
     }
 }
@@ -66,6 +66,6 @@ pub fn interaction_for_cursor(value: Cursor) -> Interaction {
         Cursor::AllScroll => Interaction::AllScroll,
         Cursor::ZoomIn => Interaction::ZoomIn,
         Cursor::ZoomOut => Interaction::ZoomOut,
-        _ => Interaction::default()
+        _ => Interaction::default(),
     }
 }

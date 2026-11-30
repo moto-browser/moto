@@ -16,7 +16,8 @@ use iced::widget::{button, column, mouse_area, row, text_input};
 use iced::{Element, Event, Length, Subscription, Task};
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
-    Cursor, DevicePixel, EventLoopWaker, RenderingContext, Servo, ServoBuilder, SoftwareRenderingContext, WebView, WebViewBuilder,
+    Cursor, DevicePixel, EventLoopWaker, RenderingContext, Servo, ServoBuilder,
+    SoftwareRenderingContext, WebView, WebViewBuilder,
 };
 
 use crate::input::handle_iced_event;
@@ -37,13 +38,14 @@ struct MotoState {
     mouse_position: Point2D<f32, DevicePixel>,
     cursor_state: Rc<Cell<Cursor>>,
     chrome_focused: bool,
+    viewport_size: Rc<Cell<(u32, u32)>>,
 }
 
 impl Default for MotoState {
     fn default() -> Self {
         Self {
             servo: None,
-            rendering_context: Rc::new(SoftwareRenderingContext::new((1024, 768).into()).unwrap()),
+            rendering_context: Rc::new(SoftwareRenderingContext::new((1920, 1080).into()).unwrap()),
             webview: None,
             frame: Arc::new(SharedFrame::default()),
             frame_dirty: Rc::new(Cell::new(false)),
@@ -51,6 +53,7 @@ impl Default for MotoState {
             mouse_position: Point2D::origin(),
             cursor_state: Rc::new(Cell::new(Cursor::Default)),
             chrome_focused: false,
+            viewport_size: Rc::new(Cell::new((0, 0))),
         }
     }
 }
@@ -79,6 +82,11 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         .url("https://www.servo.org/".parse().unwrap())
         .build();
 
+    let (width, height) = state.viewport_size.get();
+    if width > 0 && height > 0 {
+        webview.resize((width, height).into());
+    }
+
     state.webview = Some(webview);
     state.servo = Some(servo);
 }
@@ -93,6 +101,7 @@ enum MotoMessage {
     HistoryBack,
     HistoryForward,
     Quit,
+    ViewportResized(u32, u32),
 }
 
 pub struct MotoEventLoop {
@@ -158,6 +167,13 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
         MotoMessage::Quit => {
             return iced::exit();
         }
+        MotoMessage::ViewportResized(width, height) => {
+            state.viewport_size.set((width, height));
+
+            if let Some(webview) = &state.webview {
+                webview.resize((width, height).into());
+            }
+        }
     }
 
     Task::none()
@@ -190,11 +206,13 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
         // Servo view
         mouse_area(
             Shader::new(ServoProgram {
-                frame: state.frame.clone()
+                frame: state.frame.clone(),
+                viewport_size: state.viewport_size.clone(),
             })
             .width(Length::Fill)
             .height(Length::Fill),
-        ).interaction(interaction_for_cursor(state.cursor_state.get()))
+        )
+        .interaction(interaction_for_cursor(state.cursor_state.get()))
     ]
     .into()
 }
