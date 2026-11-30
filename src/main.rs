@@ -184,25 +184,25 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
     column![
         // Menubar
         menu_bar!((
-            button("File"),
+            button("File").padding([2, 2]).height(24),
             Menu::new(menu_items!((button("Quit").on_press(MotoMessage::Quit)))).width(64)
         ))
-        .height(32),
+        .height(24),
         // Toolbar
         row![
             // Forward/Back History Buttons
             button("←").on_press_maybe(
                 webview.and_then(|w| w.can_go_back().then(|| MotoMessage::HistoryBack))
-            ),
+            ).padding([2, 2]).height(24),
             button("→").on_press_maybe(
                 webview.and_then(|w| { w.can_go_forward().then(|| MotoMessage::HistoryForward) })
-            ),
+            ).padding([2, 2]).height(24),
             // Address bar
             text_input("Type URL here...", &state.address_bar.borrow_mut())
                 .on_input(MotoMessage::AddressBarChanged)
                 .on_submit(MotoMessage::AddressBarSubmit),
         ]
-        .height(32),
+        .height(24),
         // Servo view
         mouse_area(
             Shader::new(ServoProgram {
