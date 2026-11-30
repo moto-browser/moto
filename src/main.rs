@@ -2,6 +2,7 @@
 
 mod input;
 mod rendering;
+mod webview_delegate;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -11,17 +12,16 @@ use euclid::Point2D;
 use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::widget::shader::Shader;
-use iced::widget::{button, column, row, text_input};
+use iced::widget::{button, column, mouse_area, row, text_input};
 use iced::{Element, Event, Length, Subscription, Task};
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
-    DevicePixel, EventLoopWaker, RenderingContext, Servo, ServoBuilder, SoftwareRenderingContext,
-    WebView, WebViewBuilder, WebViewDelegate,
+    Cursor, DevicePixel, EventLoopWaker, RenderingContext, Servo, ServoBuilder, SoftwareRenderingContext, WebView, WebViewBuilder,
 };
-use url::Url;
 
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
+use crate::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
 
 // This is needed to ensure the proper GPU is chosen by Surfman (i.e. integrated vs discrete)
 surfman::declare_surfman!();
@@ -35,6 +35,7 @@ struct MotoState {
     frame_dirty: Rc<Cell<bool>>,
     address_bar: Rc<RefCell<String>>,
     mouse_position: Point2D<f32, DevicePixel>,
+    cursor_state: Rc<Cell<Cursor>>,
     chrome_focused: bool,
 }
 
@@ -48,6 +49,7 @@ impl Default for MotoState {
             frame_dirty: Rc::new(Cell::new(false)),
             address_bar: Rc::new(RefCell::new(String::new())),
             mouse_position: Point2D::origin(),
+            cursor_state: Rc::new(Cell::new(Cursor::Default)),
             chrome_focused: false,
         }
     }
@@ -62,11 +64,15 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
     let servo = ServoBuilder::default()
         .event_loop_waker(Box::new(MotoEventLoop { sender }))
         .build();
+    servo.setup_logging();
 
-    let delegate = MotoWebViewDelegate {
-        address_bar: state.address_bar.clone(),
-        frame_dirty: state.frame_dirty.clone(),
-    };
+    servo.set_preference("dom_webgl2_enabled", servo::PrefValue::Bool(true));
+
+    let delegate = MotoWebViewDelegate::new(
+        state.address_bar.clone(),
+        state.cursor_state.clone(),
+        state.frame_dirty.clone(),
+    );
 
     let webview = WebViewBuilder::new(&servo, state.rendering_context.clone())
         .delegate(Rc::new(delegate))
@@ -75,21 +81,6 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
 
     state.webview = Some(webview);
     state.servo = Some(servo);
-}
-
-struct MotoWebViewDelegate {
-    address_bar: Rc<RefCell<String>>,
-    frame_dirty: Rc<Cell<bool>>,
-}
-
-impl WebViewDelegate for MotoWebViewDelegate {
-    fn notify_new_frame_ready(&self, _webview: WebView) {
-        self.frame_dirty.set(true);
-    }
-
-    fn notify_url_changed(&self, _: WebView, url: Url) {
-        self.address_bar.replace(url.to_string());
-    }
 }
 
 #[derive(Clone)]
@@ -181,6 +172,7 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
             Menu::new(menu_items!((button("Quit").on_press(MotoMessage::Quit)))).width(64)
         ))
         .height(32),
+        // Toolbar
         row![
             // Forward/Back History Buttons
             button("←").on_press_maybe(
@@ -195,11 +187,14 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
                 .on_submit(MotoMessage::AddressBarSubmit),
         ]
         .height(32),
-        Shader::new(ServoProgram {
-            frame: state.frame.clone()
-        })
-        .width(Length::Fixed(1024.0))
-        .height(Length::Fixed(768.0)),
+        // Servo view
+        mouse_area(
+            Shader::new(ServoProgram {
+                frame: state.frame.clone()
+            })
+            .width(Length::Fill)
+            .height(Length::Fill),
+        ).interaction(interaction_for_cursor(state.cursor_state.get()))
     ]
     .into()
 }
