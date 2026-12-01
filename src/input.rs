@@ -11,12 +11,12 @@ use servo::{Key, KeyState, MouseMoveEvent, NamedKey, WheelEvent};
 use crate::MotoState;
 
 // TODO: Find a better way to address this other than a magic number
-const CHROME_HEIGHT: f32 = 64.0;
+const CHROME_HEIGHT: f32 = 80.0;
 // Mostly calibrated by feel right now, maybe make configurable?
 const SCROLL_DELTA_MULTIPLIER: f32 = 64.0;
 
 pub fn handle_iced_event(state: &mut MotoState, event: Event) {
-    let Some(webview) = &state.webview else {
+    let Some(webview) = state.focused_webview.and_then(|w| state.webviews.get(&w)) else {
         return;
     };
     match event {

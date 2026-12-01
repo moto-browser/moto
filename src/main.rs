@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 
+mod chrome;
 mod input;
 mod rendering;
 mod webview_delegate;
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -12,14 +14,15 @@ use euclid::Point2D;
 use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::widget::shader::Shader;
-use iced::widget::{button, column, mouse_area, row, text_input};
+use iced::widget::{Row, button, column, mouse_area, row, scrollable, text_input};
 use iced::{Element, Event, Length, Subscription, Task};
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
     Cursor, DevicePixel, EventLoopWaker, RenderingContext, Servo, ServoBuilder,
-    SoftwareRenderingContext, WebView, WebViewBuilder,
+    SoftwareRenderingContext, WebView, WebViewBuilder, WebViewId,
 };
 
+use crate::chrome::tab;
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
 use crate::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
@@ -31,7 +34,8 @@ surfman::declare_surfman!();
 struct MotoState {
     servo: Option<Servo>,
     rendering_context: Rc<SoftwareRenderingContext>,
-    webview: Option<WebView>,
+    webviews: HashMap<WebViewId, WebView>,
+    focused_webview: Option<WebViewId>,
     frame: Arc<SharedFrame>,
     frame_dirty: Rc<Cell<bool>>,
     address_bar: Rc<RefCell<String>>,
@@ -39,6 +43,8 @@ struct MotoState {
     cursor_state: Rc<Cell<Cursor>>,
     chrome_focused: bool,
     viewport_size: Rc<Cell<(u32, u32)>>,
+    tab_list: Vec<WebViewId>,
+    favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
 }
 
 impl Default for MotoState {
@@ -46,7 +52,8 @@ impl Default for MotoState {
         Self {
             servo: None,
             rendering_context: Rc::new(SoftwareRenderingContext::new((1920, 1080).into()).unwrap()),
-            webview: None,
+            webviews: HashMap::new(),
+            focused_webview: None,
             frame: Arc::new(SharedFrame::default()),
             frame_dirty: Rc::new(Cell::new(false)),
             address_bar: Rc::new(RefCell::new(String::new())),
@@ -54,6 +61,8 @@ impl Default for MotoState {
             cursor_state: Rc::new(Cell::new(Cursor::Default)),
             chrome_focused: false,
             viewport_size: Rc::new(Cell::new((0, 0))),
+            tab_list: vec![],
+            favicons: Rc::new(RefCell::new(HashMap::new())),
         }
     }
 }
@@ -75,6 +84,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         state.address_bar.clone(),
         state.cursor_state.clone(),
         state.frame_dirty.clone(),
+        state.favicons.clone(),
     );
 
     let webview = WebViewBuilder::new(&servo, state.rendering_context.clone())
@@ -87,7 +97,9 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         webview.resize((width, height).into());
     }
 
-    state.webview = Some(webview);
+    state.focused_webview = Some(webview.id());
+    state.tab_list.push(webview.id());
+    state.webviews.insert(webview.id(), webview);
     state.servo = Some(servo);
 }
 
@@ -102,6 +114,9 @@ enum MotoMessage {
     HistoryForward,
     Quit,
     ViewportResized(u32, u32),
+    NewTab,
+    CloseTab(WebViewId),
+    TabSelected(WebViewId),
 }
 
 pub struct MotoEventLoop {
@@ -122,6 +137,7 @@ impl EventLoopWaker for MotoEventLoop {
 
 fn main() -> iced::Result {
     iced::application(MotoState::default, update, view)
+        .font(iced_aw::ICED_AW_FONT_BYTES)
         .subscription(subscription)
         .run()
 }
@@ -149,30 +165,72 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             state.address_bar.replace(url);
         }
         MotoMessage::AddressBarSubmit => {
-            if let Some(webview) = &state.webview {
-                webview.load(state.address_bar.borrow().parse().unwrap());
+            if let Some(id) = &state.focused_webview {
+                let url = state.address_bar.borrow().parse().unwrap();
+                state.webviews.get(id).map(|w| w.load(url));
                 state.chrome_focused = false;
             }
         }
         MotoMessage::HistoryBack => {
-            if let Some(webview) = &state.webview {
-                webview.go_back(1);
+            if let Some(id) = &state.focused_webview {
+                state.webviews.get(id).map(|w| w.go_back(1));
             }
         }
         MotoMessage::HistoryForward => {
-            if let Some(webview) = &state.webview {
-                webview.go_forward(1);
+            if let Some(id) = &state.focused_webview {
+                state.webviews.get(id).map(|w| w.go_forward(1));
             }
         }
         MotoMessage::Quit => {
             return iced::exit();
         }
-        MotoMessage::ViewportResized(width, height) => {
-            state.viewport_size.set((width, height));
+        MotoMessage::ViewportResized(w, h) => {
+            state.viewport_size.set((w, h));
 
-            if let Some(webview) = &state.webview {
-                webview.resize((width, height).into());
+            if let Some(id) = &state.focused_webview {
+                state.webviews.get(id).map(|wv| wv.resize((w, h).into()));
             }
+        }
+        MotoMessage::NewTab => {
+            let Some(servo) = &state.servo else {
+                return Task::none();
+            };
+            let delegate = MotoWebViewDelegate::new(
+                state.address_bar.clone(),
+                state.cursor_state.clone(),
+                state.frame_dirty.clone(),
+                state.favicons.clone(),
+            );
+            let webview = WebViewBuilder::new(servo, state.rendering_context.clone())
+                .delegate(Rc::new(delegate))
+                .url("https://duckduckgo.com".parse().unwrap())
+                .build();
+
+            if let Some(old_id) = state.focused_webview.replace(webview.id()) {
+                state.webviews.get(&old_id).map(|w| w.hide());
+            }
+            webview.show();
+            state.tab_list.push(webview.id());
+            state.webviews.insert(webview.id(), webview);
+        }
+        MotoMessage::CloseTab(id) => {
+            state.webviews.remove_entry(&id).map(|(_, w)| {
+                w.hide();
+            });
+            state.tab_list.retain(|tab_id| *tab_id != id);
+            if state.webviews.is_empty() {
+                return iced::exit();
+            } else if let Some(id) = state.tab_list.last() {
+                state.webviews.get(id).map(|w| w.show());
+                state.focused_webview = Some(*id);
+            }
+        }
+        MotoMessage::TabSelected(id) => {
+            if let Some(old_id) = state.focused_webview.replace(id) {
+                state.webviews.get(&old_id).map(|w| w.hide());
+            }
+            state.webviews.get(&id).map(|w| w.show());
+            render_servo(state);
         }
     }
 
@@ -180,7 +238,29 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
 }
 
 fn view(state: &MotoState) -> Element<'_, MotoMessage> {
-    let webview = state.webview.as_ref();
+    let Some(id) = state.focused_webview else {
+        return column![].into();
+    };
+    let webview = state.webviews.get(&id);
+    let tabs: Vec<_> = {
+        let favicons = state.favicons.borrow();
+        state
+            .tab_list
+            .iter()
+            .map(|tab_id| {
+                let w = state.webviews.get(tab_id).expect("WebView became invalid!");
+                let mut title = w.page_title().unwrap_or("New Tab".to_string());
+                title.truncate(32);
+                tab(*tab_id, title, favicons.get(tab_id).cloned(), *tab_id == id)
+            })
+            .collect()
+    };
+    let tab_strip = scrollable(Row::with_children(tabs).spacing(2))
+        .direction(scrollable::Direction::Horizontal(
+            scrollable::Scrollbar::hidden(),
+        ))
+        .width(Length::Fill)
+        .height(32);
     column![
         // Menubar
         menu_bar!((
@@ -188,15 +268,24 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
             Menu::new(menu_items!((button("Quit").on_press(MotoMessage::Quit)))).width(64)
         ))
         .height(24),
+        // Tabs
+        row![tab_strip, button("+").on_press(MotoMessage::NewTab)],
         // Toolbar
         row![
             // Forward/Back History Buttons
-            button("←").on_press_maybe(
-                webview.and_then(|w| w.can_go_back().then(|| MotoMessage::HistoryBack))
-            ).padding([2, 2]).height(24),
-            button("→").on_press_maybe(
-                webview.and_then(|w| { w.can_go_forward().then(|| MotoMessage::HistoryForward) })
-            ).padding([2, 2]).height(24),
+            button("←")
+                .on_press_maybe(
+                    webview.and_then(|w| w.can_go_back().then(|| MotoMessage::HistoryBack))
+                )
+                .padding([2, 2])
+                .height(24),
+            button("→")
+                .on_press_maybe(
+                    webview
+                        .and_then(|w| { w.can_go_forward().then(|| MotoMessage::HistoryForward) })
+                )
+                .padding([2, 2])
+                .height(24),
             // Address bar
             text_input("Type URL here...", &state.address_bar.borrow_mut())
                 .on_input(MotoMessage::AddressBarChanged)

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use iced::mouse::Interaction;
-use servo::{Cursor, WebView, WebViewDelegate};
+use servo::{Cursor, LoadStatus, PixelFormat, WebView, WebViewDelegate, WebViewId};
 use url::Url;
 
 pub struct MotoWebViewDelegate {
     address_bar: Rc<RefCell<String>>,
     cursor_state: Rc<Cell<Cursor>>,
     frame_dirty: Rc<Cell<bool>>,
+    favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
 }
 
 impl MotoWebViewDelegate {
@@ -18,11 +20,13 @@ impl MotoWebViewDelegate {
         address_bar: Rc<RefCell<String>>,
         cursor_state: Rc<Cell<Cursor>>,
         frame_dirty: Rc<Cell<bool>>,
+        favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
     ) -> Self {
         Self {
             address_bar,
             cursor_state,
             frame_dirty,
+            favicons,
         }
     }
 }
@@ -32,12 +36,28 @@ impl WebViewDelegate for MotoWebViewDelegate {
         self.frame_dirty.set(true);
     }
 
-    fn notify_url_changed(&self, _: WebView, url: Url) {
+    fn notify_url_changed(&self, _webview: WebView, url: Url) {
         self.address_bar.replace(url.to_string());
     }
 
     fn notify_cursor_changed(&self, _: WebView, cursor: Cursor) {
         self.cursor_state.set(cursor);
+    }
+
+    fn notify_favicon_changed(&self, webview: WebView) {
+        let id = webview.id();
+        let Some(favicon) = webview.favicon() else {
+            return;
+        };
+        self.favicons
+            .borrow_mut()
+            .insert(id, favicon_to_handle(&favicon));
+    }
+
+    fn notify_load_status_changed(&self, webview: WebView, status: servo::LoadStatus) {
+        if status == LoadStatus::Started {
+            self.favicons.borrow_mut().remove(&webview.id());
+        }
     }
 }
 
@@ -68,4 +88,38 @@ pub fn interaction_for_cursor(value: Cursor) -> Interaction {
         Cursor::ZoomOut => Interaction::ZoomOut,
         _ => Interaction::default(),
     }
+}
+
+fn favicon_to_handle(image: &servo::Image) -> iced::widget::image::Handle {
+    let (width, height) = (image.width, image.height);
+    let src = image.data();
+
+    let mut rgba: Vec<u8> = match image.format {
+        PixelFormat::RGBA8 => src.to_vec(),
+        PixelFormat::BGRA8 => src
+            .chunks_exact(4)
+            .flat_map(|p| [p[2], p[1], p[0], p[3]])
+            .collect(),
+        PixelFormat::RGB8 => src
+            .chunks_exact(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect(),
+        PixelFormat::K8 => src.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+        PixelFormat::KA8 => src
+            .chunks_exact(2)
+            .flat_map(|p| [p[0], p[0], p[0], p[1]])
+            .collect(),
+    };
+
+    // Handle pre-multiplied alpha
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3] as u16;
+        if a != 0 && a != 255 {
+            for c in &mut px[..3] {
+                *c = ((*c as u16 * 255 + a / 2) / a).min(255) as u8;
+            }
+        }
+    }
+
+    iced::widget::image::Handle::from_rgba(width, height, rgba)
 }

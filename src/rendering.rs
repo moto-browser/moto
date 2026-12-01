@@ -351,7 +351,7 @@ pub fn render_servo(state: &mut MotoState) {
         gl.get_integer_v(gleam::gl::FRAMEBUFFER_BINDING, &mut fbo);
     }
 
-    let Some(webview) = &state.webview else {
+    let Some(webview) = state.focused_webview.and_then(|w| state.webviews.get(&w)) else {
         return;
     };
     webview.paint();
