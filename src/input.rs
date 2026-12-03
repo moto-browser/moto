@@ -11,7 +11,7 @@ use servo::{Key, KeyState, MouseMoveEvent, NamedKey, WheelEvent};
 use crate::MotoState;
 
 // TODO: Find a better way to address this other than a magic number
-const CHROME_HEIGHT: f32 = 80.0;
+const CHROME_HEIGHT: f32 = 86.0;
 // Mostly calibrated by feel right now, maybe make configurable?
 const SCROLL_DELTA_MULTIPLIER: f32 = 64.0;
 

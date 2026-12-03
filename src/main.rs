@@ -22,7 +22,7 @@ use servo::{
     SoftwareRenderingContext, WebView, WebViewBuilder, WebViewId,
 };
 
-use crate::chrome::tab;
+use crate::chrome::{menubar_button, menubar_list_item, tab};
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
 use crate::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
@@ -268,10 +268,19 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
         .height(32);
     column![
         // Menubar
-        menu_bar!((
-            button("File").padding([2, 2]).height(24),
-            Menu::new(menu_items!((button("Quit").on_press(MotoMessage::Quit)))).width(64)
-        ))
+        menu_bar!(
+            (
+                menubar_button("File"),
+                Menu::new(menu_items!(
+                    (menubar_list_item("New Tab", MotoMessage::NewTab)),
+                    (menubar_list_item("New Window", MotoMessage::NewTab)),
+                    (menubar_list_item("Quit", MotoMessage::Quit))
+                ))
+                .width(128)
+            ),
+            (menubar_button("History")),
+            (menubar_button("Help")),
+        )
         .height(24),
         // Tabs
         row![tab_strip, button("+").on_press(MotoMessage::NewTab)],

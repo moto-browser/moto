@@ -11,6 +11,22 @@ use servo::WebViewId;
 
 use crate::MotoMessage;
 
+pub fn menubar_button<'a>(text: &'a str) -> Element<'a, MotoMessage> {
+    button(text)
+        .padding([2, 4])
+        .height(24)
+        .style(button::primary)
+        .into()
+}
+
+pub fn menubar_list_item<'a>(text: &'a str, message: MotoMessage) -> Element<'a, MotoMessage> {
+    button(text)
+        .on_press(message)
+        .style(button::primary)
+        .width(128)
+        .into()
+}
+
 pub fn tab<'a>(
     id: WebViewId,
     title: String,
@@ -29,7 +45,7 @@ pub fn tab<'a>(
                 .width(16)
                 .height(16)
                 .content_fit(ContentFit::Contain),
-            text(title)
+            text(format!(" {} ", title)) // TODO: Has to be a better way to do this
                 .size(12)
                 .width(Length::Fill)
                 .align_x(Alignment::Center),
