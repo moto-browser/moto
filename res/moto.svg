@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   xmlns:dc="http://purl.org/dc/elements/1.1/"
+   xmlns:cc="http://creativecommons.org/ns#"
+   xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+   xmlns:svg="http://www.w3.org/2000/svg"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   version="1.0"
+   width="489.10748pt"
+   height="658pt"
+   viewBox="0 0 489.10748 658"
+   preserveAspectRatio="xMidYMid meet"
+   id="svg6"
+   sodipodi:docname="moto.svg"
+   inkscape:version="1.0.1 (3bc2e813f5, 2020-09-07)">
+  <metadata
+     id="metadata12">
+    <rdf:RDF>
+      <cc:Work
+         rdf:about="">
+        <dc:format>image/svg+xml</dc:format>
+        <dc:type
+           rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+        <dc:title></dc:title>
+      </cc:Work>
+    </rdf:RDF>
+  </metadata>
+  <defs
+     id="defs10" />
+  <sodipodi:namedview
+     pagecolor="#ffffff"
+     bordercolor="#666666"
+     borderopacity="1"
+     objecttolerance="10"
+     gridtolerance="10"
+     guidetolerance="10"
+     inkscape:pageopacity="0"
+     inkscape:pageshadow="2"
+     inkscape:window-width="1920"
+     inkscape:window-height="1017"
+     id="namedview8"
+     showgrid="false"
+     inkscape:zoom="0.60905096"
+     inkscape:cx="262.41682"
+     inkscape:cy="376.9803"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="g4"
+     inkscape:document-rotation="0"
+     fit-margin-top="0"
+     fit-margin-left="0"
+     fit-margin-right="0"
+     fit-margin-bottom="0" />
+  <g
+     transform="matrix(0.1,0,0,-0.1,-209.59365,1023)"
+     fill="#f77700"
+     stroke="none"
+     id="g4">
+    <path
+       d="m 4530,10217 c 0,-26 -82,-313 -142,-497 C 4268,9352 4134,9028 3945,8650 3708,8174 3498.9976,7826 2988.9976,7060 2459.9976,6263 2303,5984 2185,5636 c -80,-237 -90,-303.0027 -89,-596.0027 8.2934,-766.1067 892.9976,-1389.9976 892.9976,-1389.9976 l 775.5,1389.9976 775.5,-1389.9976 775.5001,1389.9976 778.5,-1389.9976 c 0,0 896.6975,718.0888 893.0023,1389.9976 -7,198 -26,401.0027 -92,596.0027 -117,345 -280.0023,635 -801.0023,1419 -512,770 -722.9977,1120 -959.9977,1595 -188,378 -322,703 -442,1070 -60,184 -142,471 -142,497 0,7 -4.0024,13 -10.0024,13 -5,0 -9.9976,-6 -9.9976,-13 z"
+       id="path2"
+       sodipodi:nodetypes="ssccccccccccccccsss" />
+  </g>
+</svg>

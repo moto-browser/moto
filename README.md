@@ -1,5 +1,9 @@
 # Moto
 
+<p align="center">
+  <img src="res/moto.svg" alt="Moto Logo" width="256px">
+</p>
+
 Moto is an experimental browser based on [Iced](https://iced.rs) and the [Servo browser engine](https://github.com/servo/servo).
 
 ## Setting Expectations
