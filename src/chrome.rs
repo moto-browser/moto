@@ -1,5 +1,6 @@
 use iced::{
-    ContentFit, Element, Length,
+    Alignment, ContentFit, Element, Length,
+    alignment::Vertical,
     widget::{
         button,
         image::{self, Handle},
@@ -22,14 +23,24 @@ pub fn tab<'a>(
     } else {
         button::secondary
     };
-    button(row![
-        iced::widget::image(handle)
-            .width(16)
-            .height(16)
-            .content_fit(ContentFit::Contain),
-        text(title).size(12).width(Length::Fill),
-        button("X").on_press(MotoMessage::CloseTab(id)),
-    ])
+    button(
+        row![
+            iced::widget::image(handle)
+                .width(16)
+                .height(16)
+                .content_fit(ContentFit::Contain),
+            text(title)
+                .size(12)
+                .width(Length::Fill)
+                .align_x(Alignment::Center),
+            button("X")
+                .on_press(MotoMessage::CloseTab(id))
+                .padding([0, 4])
+                .width(Length::Fill)
+                .style(style),
+        ]
+        .align_y(Vertical::Center),
+    )
     .on_press(MotoMessage::TabSelected(id))
     .style(style)
     .into()

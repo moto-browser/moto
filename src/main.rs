@@ -282,21 +282,21 @@ fn view(state: &MotoState) -> Element<'_, MotoMessage> {
                 .on_press_maybe(
                     webview.and_then(|w| w.can_go_back().then(|| MotoMessage::HistoryBack))
                 )
-                .padding([2, 2])
-                .height(24),
+                .padding([2, 4])
+                .height(32),
             button("→")
                 .on_press_maybe(
                     webview
                         .and_then(|w| { w.can_go_forward().then(|| MotoMessage::HistoryForward) })
                 )
-                .padding([2, 2])
-                .height(24),
+                .padding([2, 4])
+                .height(32),
             // Address bar
             text_input("Type URL here...", &state.address_bar.borrow_mut())
                 .on_input(MotoMessage::AddressBarChanged)
                 .on_submit(MotoMessage::AddressBarSubmit),
         ]
-        .height(24),
+        .height(32),
         // Servo view
         mouse_area(
             Shader::new(ServoProgram {
