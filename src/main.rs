@@ -136,8 +136,13 @@ impl EventLoopWaker for MotoEventLoop {
 }
 
 fn main() -> iced::Result {
+    let window_settings = iced::window::Settings {
+        icon: Some(iced::window::icon::from_file("res/moto32.png").unwrap()),
+        ..Default::default()
+    };
     iced::application(MotoState::default, update, view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
+        .window(window_settings)
         .subscription(subscription)
         .run()
 }
