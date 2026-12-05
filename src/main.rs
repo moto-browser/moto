@@ -4,6 +4,7 @@ mod chrome;
 mod input;
 mod rendering;
 mod webview_delegate;
+mod webxr;
 mod window;
 
 use std::cell::RefCell;
@@ -27,6 +28,7 @@ use crate::chrome::{menubar_button, menubar_list_item, tab};
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
 use crate::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
+use crate::webxr::XrDiscoveryWebXrRegistry;
 use crate::window::MotoWindow;
 
 // This is needed to ensure the proper GPU is chosen by Surfman (i.e. integrated vs discrete)
@@ -69,6 +71,11 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         .build();
     servo.setup_logging();
 
+    // Setup WebXR
+    let webxr_registry = XrDiscoveryWebXrRegistry::new_boxed();
+    servo.register_webxr_registry(webxr_registry);
+
+    // TODO: Make these configurable by user
     servo.set_preference("dom_webgl2_enabled", servo::PrefValue::Bool(true));
     servo.set_preference("dom_webgpu_enabled", servo::PrefValue::Bool(true));
 
