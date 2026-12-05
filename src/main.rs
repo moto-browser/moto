@@ -116,6 +116,7 @@ enum MotoMessage {
     NewTab(IcedWindowId),
     CloseTab(WebViewId, IcedWindowId),
     TabSelected(WebViewId, IcedWindowId),
+    RefreshTab(WebViewId),
     NewWindow,
 }
 
@@ -303,6 +304,11 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             }
             render_servo(state, window_id);
         }
+        MotoMessage::RefreshTab(id) => {
+            if let Some(w) = state.webviews.get(&id) {
+                w.reload();
+            }
+        }
         MotoMessage::NewWindow => {
             let Some(servo) = &state.servo else {
                 panic!("Could not find Servo!");
@@ -415,6 +421,10 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                     w.can_go_forward()
                         .then(|| MotoMessage::HistoryForward(window_id))
                 }))
+                .padding([2, 4])
+                .height(32),
+            button("🗘")
+                .on_press_maybe(webview.and_then(|w| Some(MotoMessage::RefreshTab(w.id()))))
                 .padding([2, 4])
                 .height(32),
             // Address bar
