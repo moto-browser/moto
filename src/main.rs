@@ -178,7 +178,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             }
         }
         MotoMessage::IcedEvent(event, status, window_id) => {
-            handle_iced_event(state, event, status, window_id)
+            return handle_iced_event(state, event, status, window_id);
         }
         MotoMessage::AddressBarChanged(url, window_id) => {
             state

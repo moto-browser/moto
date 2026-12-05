@@ -2,14 +2,16 @@
 
 use euclid::Point2D;
 use iced::Event;
+use iced::Task;
 use iced::event::Status;
 use iced::keyboard::Key as IcedKey;
 use iced::keyboard::key::Named as IcedNamedKey;
 use iced::mouse::Event as MouseEvent;
 use iced::mouse::ScrollDelta;
-use iced::window::Id as IcedWindowId;
+use iced::window::{Event as IcedWindowEvent, Id as IcedWindowId};
 use servo::{Key, KeyState, MouseMoveEvent, NamedKey, WheelEvent};
 
+use crate::MotoMessage;
 use crate::MotoState;
 
 // TODO: Find a better way to address this other than a magic number
@@ -22,16 +24,16 @@ pub fn handle_iced_event(
     event: Event,
     status: Status,
     window_id: IcedWindowId,
-) {
+) -> Task<MotoMessage> {
     if status == Status::Captured {
-        return;
+        return Task::none();
     }
     let window = state
         .windows
         .get_mut(&window_id)
         .expect("Failed to get window!");
     let Some(webview) = window.focused_webview.and_then(|w| state.webviews.get(&w)) else {
-        return;
+        return Task::none();
     };
     match event {
         Event::Keyboard(event) => match event {
@@ -130,11 +132,21 @@ pub fn handle_iced_event(
                 }
             }
         }
-        Event::Window(_event) => {
-            // TODO
+        Event::Window(event) => {
+            match event {
+                IcedWindowEvent::Closed => {
+                    state.windows.remove(&window_id);
+                    if state.windows.is_empty() {
+                        return iced::exit();
+                    }
+                }
+                _ => {}
+            }
         }
         _ => {} // Touch, InputMethod
     }
+
+    Task::none()
 }
 
 fn iced_key_to_servo_key(value: IcedKey) -> Key {
