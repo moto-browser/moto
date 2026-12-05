@@ -84,6 +84,16 @@ pub fn handle_iced_event(
                             },
                         ));
                     }
+                    iced::mouse::Button::Right => {
+                        webview.notify_input_event(servo::InputEvent::MouseButton(
+                            servo::MouseButtonEvent {
+                                action: servo::MouseButtonAction::Down,
+                                button: servo::MouseButton::Secondary,
+                                point: current_point,
+                                is_compatibility_event_for_touch: false,
+                            },
+                        ));
+                    }
                     _ => {}
                 },
                 MouseEvent::ButtonReleased(button) => match button {
@@ -97,7 +107,16 @@ pub fn handle_iced_event(
                             },
                         ));
                     }
-                    iced::mouse::Button::Right => todo!(),
+                    iced::mouse::Button::Right => {
+                        webview.notify_input_event(servo::InputEvent::MouseButton(
+                            servo::MouseButtonEvent {
+                                action: servo::MouseButtonAction::Up,
+                                button: servo::MouseButton::Secondary,
+                                point: current_point,
+                                is_compatibility_event_for_touch: false,
+                            },
+                        ));
+                    }
                     iced::mouse::Button::Middle => todo!(),
                     iced::mouse::Button::Back => {
                         if webview.can_go_back() {
@@ -132,17 +151,18 @@ pub fn handle_iced_event(
                 }
             }
         }
-        Event::Window(event) => {
-            match event {
-                IcedWindowEvent::Closed => {
-                    state.windows.remove(&window_id);
-                    if state.windows.is_empty() {
-                        return iced::exit();
-                    }
+        Event::Window(event) => match event {
+            IcedWindowEvent::Closed => {
+                state.windows.remove(&window_id);
+                if state.windows.is_empty() {
+                    return iced::exit();
                 }
-                _ => {}
             }
-        }
+            IcedWindowEvent::FileDropped(_path) => {
+                todo!("Support file drop")
+            }
+            _ => {}
+        },
         _ => {} // Touch, InputMethod
     }
 

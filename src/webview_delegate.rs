@@ -97,22 +97,28 @@ fn favicon_to_handle(image: &servo::Image) -> iced::widget::image::Handle {
     let mut rgba: Vec<u8> = match image.format {
         PixelFormat::RGBA8 => src.to_vec(),
         PixelFormat::BGRA8 => src
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .flat_map(|p| [p[2], p[1], p[0], p[3]])
             .collect(),
         PixelFormat::RGB8 => src
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .flat_map(|p| [p[0], p[1], p[2], 255])
             .collect(),
         PixelFormat::K8 => src.iter().flat_map(|&v| [v, v, v, 255]).collect(),
         PixelFormat::KA8 => src
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .flat_map(|p| [p[0], p[0], p[0], p[1]])
             .collect(),
     };
 
     // Handle pre-multiplied alpha
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         let a = px[3] as u16;
         if a != 0 && a != 255 {
             for c in &mut px[..3] {

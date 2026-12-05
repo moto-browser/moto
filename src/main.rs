@@ -141,7 +141,7 @@ fn boot() -> (MotoState, Task<MotoMessage>) {
     };
     let (id, task) = IcedWindow::open(settings);
     let mut windows = HashMap::new();
-    windows.insert(id.clone(), MotoWindow::default());
+    windows.insert(id, MotoWindow::default());
     let state = MotoState {
         windows,
         focused_window: Some(id),
@@ -165,7 +165,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             let dirty_windows: Vec<IcedWindowId> = state
                 .windows
                 .iter()
-                .filter_map(|(id, w)| w.frame_dirty.get().then(|| Some(*id)))
+                .filter_map(|(id, w)| w.frame_dirty.get().then_some(Some(*id)))
                 .flatten()
                 .collect();
 
@@ -195,7 +195,9 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .expect("Failed to get window!");
             if let Some(id) = &window.focused_webview {
                 let url = window.address_bar.borrow().parse().unwrap();
-                state.webviews.get(id).map(|w| w.load(url));
+                if let Some(w) = state.webviews.get(id) {
+                    w.load(url)
+                }
             }
         }
         MotoMessage::HistoryBack(window_id) => {
@@ -226,8 +228,10 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .expect("Failed to get window!");
             window.viewport_size.set((w, h));
 
-            if let Some(id) = &window.focused_webview {
-                state.webviews.get(id).map(|wv| wv.resize((w, h).into()));
+            if let Some(id) = &window.focused_webview
+                && let Some(wv) = state.webviews.get(id)
+            {
+                wv.resize((w, h).into())
             }
         }
         MotoMessage::NewTab(window_id) => {
@@ -249,8 +253,10 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .url("https://duckduckgo.com".parse().unwrap())
                 .build();
 
-            if let Some(old_id) = window.focused_webview.replace(webview.id()) {
-                state.webviews.get(&old_id).map(|w| w.hide());
+            if let Some(old_id) = window.focused_webview.replace(webview.id())
+                && let Some(w) = state.webviews.get(&old_id)
+            {
+                w.hide()
             }
             webview.show();
             window.tab_list.push(webview.id());
@@ -261,14 +267,16 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .windows
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
-            state.webviews.remove_entry(&id).map(|(_, w)| {
+            if let Some((_, w)) = state.webviews.remove_entry(&id) {
                 w.hide();
-            });
+            }
             window.tab_list.retain(|tab_id| *tab_id != id);
             if state.webviews.is_empty() {
                 return iced::exit();
-            } else if let Some(id) = window.tab_list.last() {
-                state.webviews.get(id).map(|w| w.show());
+            } else if let Some(id) = window.tab_list.last()
+                && let Some(w) = state.webviews.get(id)
+            {
+                w.show();
                 window.focused_webview = Some(*id);
             }
         }
@@ -277,10 +285,14 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .windows
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
-            if let Some(old_id) = window.focused_webview.replace(id) {
-                state.webviews.get(&old_id).map(|w| w.hide());
+            if let Some(old_id) = window.focused_webview.replace(id)
+                && let Some(w) = state.webviews.get(&old_id)
+            {
+                w.hide();
             }
-            state.webviews.get(&id).map(|w| w.show());
+            if let Some(w) = state.webviews.get(&id) {
+                w.show();
+            }
             render_servo(state, window_id);
         }
         MotoMessage::NewWindow => {
@@ -301,22 +313,22 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 new_window.frame_dirty.clone(),
                 state.favicons.clone(),
             );
-        
-            let webview = WebViewBuilder::new(&servo, new_window.rendering_context.clone())
+
+            let webview = WebViewBuilder::new(servo, new_window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
                 .url("https://www.servo.org/".parse().unwrap())
                 .build();
-        
+
             let (width, height) = new_window.viewport_size.get();
             if width > 0 && height > 0 {
                 webview.resize((width, height).into());
             }
-        
+
             new_window.focused_webview = Some(webview.id());
             new_window.tab_list.push(webview.id());
             state.webviews.insert(webview.id(), webview);
 
-            state.windows.insert(id.clone(), new_window);
+            state.windows.insert(id, new_window);
             state.focused_window.replace(id);
             return task.discard();
         }
@@ -399,7 +411,7 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                 .height(32),
             // Address bar
             text_input("Type URL here...", &window.address_bar.borrow_mut())
-                .on_input(move |value| MotoMessage::AddressBarChanged(value, window_id.clone()))
+                .on_input(move |value| MotoMessage::AddressBarChanged(value, window_id))
                 .on_submit(MotoMessage::AddressBarSubmit(window_id)),
         ]
         .height(32),

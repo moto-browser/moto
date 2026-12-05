@@ -102,14 +102,15 @@ impl Program<MotoMessage> for ServoProgram {
         }
 
         Some(Action::publish(MotoMessage::ViewportResized(
-            (size.0, size.1,), self.window_id
+            (size.0, size.1),
+            self.window_id,
         )))
     }
 
     fn draw(&self, _: &(), _: Cursor, _: Rectangle) -> ServoPrimitive {
         ServoPrimitive {
             frame: self.frame.clone(),
-            window_id: self.window_id.clone(),
+            window_id: self.window_id,
         }
     }
 }
@@ -134,16 +135,25 @@ impl Primitive for ServoPrimitive {
             return;
         };
         let size = pipeline.sizes.entry(self.window_id).or_insert((1, 1));
-        let bind_group = pipeline.bind_groups.entry(self.window_id).or_insert_with(|| {
-            // 1x1 placeholder so bind group is always valid
-            let (texture, view) = create_frame_texture(device, pipeline.texel_format, 1, 1);
-            pipeline.textures.insert(self.window_id, texture);
-            pipeline.has_frames.insert(self.window_id, false);
-            create_bind_group(device, &pipeline.layout, &view, &pipeline.sampler)
-        });
+        let bind_group = pipeline
+            .bind_groups
+            .entry(self.window_id)
+            .or_insert_with(|| {
+                // 1x1 placeholder so bind group is always valid
+                let (texture, view) = create_frame_texture(device, pipeline.texel_format, 1, 1);
+                pipeline.textures.insert(self.window_id, texture);
+                pipeline.has_frames.insert(self.window_id, false);
+                create_bind_group(device, &pipeline.layout, &view, &pipeline.sampler)
+            });
         let (texture, has_frame) = (
-            pipeline.textures.get_mut(&self.window_id).expect("Failed to get window texture!"),
-            pipeline.has_frames.get_mut(&self.window_id).expect("Failed to get window has_frame flag!"),
+            pipeline
+                .textures
+                .get_mut(&self.window_id)
+                .expect("Failed to get window texture!"),
+            pipeline
+                .has_frames
+                .get_mut(&self.window_id)
+                .expect("Failed to get window has_frame flag!"),
         );
         if *size != (frame.width, frame.height) {
             let (new_texture, view) =
