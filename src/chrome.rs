@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MPL-2.0
+
 use iced::{
     Alignment, ContentFit, Element, Length,
     alignment::Vertical,
@@ -6,6 +8,7 @@ use iced::{
         image::{self, Handle},
         row, text,
     },
+    window::Id as IcedWindowId,
 };
 use servo::WebViewId;
 
@@ -29,6 +32,7 @@ pub fn menubar_list_item<'a>(text: &'a str, message: MotoMessage) -> Element<'a,
 
 pub fn tab<'a>(
     id: WebViewId,
+    window_id: IcedWindowId,
     title: String,
     favicon: Option<image::Handle>,
     active: bool,
@@ -50,14 +54,14 @@ pub fn tab<'a>(
                 .width(Length::Fill)
                 .align_x(Alignment::Center),
             button("X")
-                .on_press(MotoMessage::CloseTab(id))
+                .on_press(MotoMessage::CloseTab(id, window_id))
                 .padding([0, 4])
                 .width(Length::Fill)
                 .style(style),
         ]
         .align_y(Vertical::Center),
     )
-    .on_press(MotoMessage::TabSelected(id))
+    .on_press(MotoMessage::TabSelected(id, window_id))
     .style(style)
     .into()
 }

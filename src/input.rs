@@ -2,10 +2,12 @@
 
 use euclid::Point2D;
 use iced::Event;
+use iced::event::Status;
 use iced::keyboard::Key as IcedKey;
 use iced::keyboard::key::Named as IcedNamedKey;
 use iced::mouse::Event as MouseEvent;
 use iced::mouse::ScrollDelta;
+use iced::window::Id as IcedWindowId;
 use servo::{Key, KeyState, MouseMoveEvent, NamedKey, WheelEvent};
 
 use crate::MotoState;
@@ -15,8 +17,20 @@ const CHROME_HEIGHT: f32 = 86.0;
 // Mostly calibrated by feel right now, maybe make configurable?
 const SCROLL_DELTA_MULTIPLIER: f32 = 64.0;
 
-pub fn handle_iced_event(state: &mut MotoState, event: Event) {
-    let Some(webview) = state.focused_webview.and_then(|w| state.webviews.get(&w)) else {
+pub fn handle_iced_event(
+    state: &mut MotoState,
+    event: Event,
+    status: Status,
+    window_id: IcedWindowId,
+) {
+    if status == Status::Captured {
+        return;
+    }
+    let window = state
+        .windows
+        .get_mut(&window_id)
+        .expect("Failed to get window!");
+    let Some(webview) = window.focused_webview.and_then(|w| state.webviews.get(&w)) else {
         return;
     };
     match event {
@@ -31,19 +45,14 @@ pub fn handle_iced_event(state: &mut MotoState, event: Event) {
             }
             iced::keyboard::Event::KeyReleased { key, .. } => {
                 let servo_key = iced_key_to_servo_key(key);
-                if !state.chrome_focused {
-                    webview.notify_input_event(servo::InputEvent::Keyboard(
-                        servo::KeyboardEvent::from_state_and_key(KeyState::Up, servo_key.clone()),
-                    ));
-                }
-                if servo_key == Key::Named(servo::NamedKey::Escape) {
-                    state.chrome_focused = false;
-                }
+                webview.notify_input_event(servo::InputEvent::Keyboard(
+                    servo::KeyboardEvent::from_state_and_key(KeyState::Up, servo_key.clone()),
+                ));
             }
             iced::keyboard::Event::ModifiersChanged(_modifiers) => {}
         },
         Event::Mouse(mouse_event) => {
-            let current_point = servo::WebViewPoint::Device(state.mouse_position);
+            let current_point = servo::WebViewPoint::Device(window.mouse_position);
             match mouse_event {
                 MouseEvent::CursorEntered => {
                     // TODO
@@ -52,8 +61,8 @@ pub fn handle_iced_event(state: &mut MotoState, event: Event) {
                     // TODO
                 }
                 MouseEvent::CursorMoved { position } => {
-                    state.mouse_position.x = position.x;
-                    state.mouse_position.y = position.y - CHROME_HEIGHT;
+                    window.mouse_position.x = position.x;
+                    window.mouse_position.y = position.y - CHROME_HEIGHT;
                     webview.notify_input_event(servo::InputEvent::MouseMove(MouseMoveEvent {
                         point: servo::WebViewPoint::Device(Point2D::new(
                             position.x,
@@ -64,7 +73,6 @@ pub fn handle_iced_event(state: &mut MotoState, event: Event) {
                 }
                 MouseEvent::ButtonPressed(button) => match button {
                     iced::mouse::Button::Left => {
-                        state.chrome_focused = state.mouse_position.y < CHROME_HEIGHT;
                         webview.notify_input_event(servo::InputEvent::MouseButton(
                             servo::MouseButtonEvent {
                                 action: servo::MouseButtonAction::Down,

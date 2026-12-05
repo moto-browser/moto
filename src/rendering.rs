@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
@@ -10,6 +11,7 @@ use iced::wgpu::Origin3d;
 use iced::wgpu::TextureAspect::All;
 use iced::widget::Action;
 use iced::widget::shader::{Pipeline, Primitive, Program, Viewport};
+use iced::window::Id as IcedWindowId;
 use iced::{Rectangle, wgpu};
 use servo::RenderingContext;
 
@@ -80,6 +82,7 @@ impl SharedFrame {
 pub struct ServoProgram {
     pub frame: Arc<SharedFrame>,
     pub viewport_size: Rc<Cell<(u32, u32)>>,
+    pub window_id: IcedWindowId,
 }
 
 impl Program<MotoMessage> for ServoProgram {
@@ -99,19 +102,21 @@ impl Program<MotoMessage> for ServoProgram {
         }
 
         Some(Action::publish(MotoMessage::ViewportResized(
-            size.0, size.1,
+            (size.0, size.1,), self.window_id
         )))
     }
 
     fn draw(&self, _: &(), _: Cursor, _: Rectangle) -> ServoPrimitive {
         ServoPrimitive {
             frame: self.frame.clone(),
+            window_id: self.window_id.clone(),
         }
     }
 }
 
 pub struct ServoPrimitive {
     pub frame: Arc<SharedFrame>,
+    pub window_id: IcedWindowId,
 }
 
 impl Primitive for ServoPrimitive {
@@ -128,17 +133,28 @@ impl Primitive for ServoPrimitive {
         let Some(frame) = self.frame.take_frame() else {
             return;
         };
-        if pipeline.size != (frame.width, frame.height) {
-            let (texture, view) =
+        let size = pipeline.sizes.entry(self.window_id).or_insert((1, 1));
+        let bind_group = pipeline.bind_groups.entry(self.window_id).or_insert_with(|| {
+            // 1x1 placeholder so bind group is always valid
+            let (texture, view) = create_frame_texture(device, pipeline.texel_format, 1, 1);
+            pipeline.textures.insert(self.window_id, texture);
+            pipeline.has_frames.insert(self.window_id, false);
+            create_bind_group(device, &pipeline.layout, &view, &pipeline.sampler)
+        });
+        let (texture, has_frame) = (
+            pipeline.textures.get_mut(&self.window_id).expect("Failed to get window texture!"),
+            pipeline.has_frames.get_mut(&self.window_id).expect("Failed to get window has_frame flag!"),
+        );
+        if *size != (frame.width, frame.height) {
+            let (new_texture, view) =
                 create_frame_texture(device, pipeline.texel_format, frame.width, frame.height);
-            pipeline.bind_group =
-                create_bind_group(device, &pipeline.layout, &view, &pipeline.sampler);
-            pipeline.texture = texture;
-            pipeline.size = (frame.width, frame.height);
+            *bind_group = create_bind_group(device, &pipeline.layout, &view, &pipeline.sampler);
+            *texture = new_texture;
+            *size = (frame.width, frame.height);
         }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &pipeline.texture,
+                texture,
                 mip_level: 0,
                 origin: Origin3d::ZERO,
                 aspect: All,
@@ -155,17 +171,21 @@ impl Primitive for ServoPrimitive {
                 depth_or_array_layers: 1,
             },
         );
-        pipeline.has_frame = true;
+        *has_frame = true;
         self.frame.recycle(frame.pixels);
     }
 
     fn draw(&self, pipeline: &Self::Pipeline, render_pass: &mut wgpu::RenderPass<'_>) -> bool {
-        if !pipeline.has_frame {
+        let (bind_group, has_frame) = (
+            pipeline.bind_groups.get(&self.window_id),
+            pipeline.has_frames.get(&self.window_id),
+        );
+        if bind_group.is_none() || has_frame.is_some_and(|f| !*f) {
             return false;
         }
 
         render_pass.set_pipeline(&pipeline.render_pipeline);
-        render_pass.set_bind_group(0, &pipeline.bind_group, &[]);
+        render_pass.set_bind_group(0, bind_group, &[]);
         render_pass.draw(0..3, 0..1);
         true
     }
@@ -177,10 +197,10 @@ pub struct ServoPipeline {
     layout: wgpu::BindGroupLayout,
     render_pipeline: wgpu::RenderPipeline,
     sampler: wgpu::Sampler,
-    texture: wgpu::Texture,
-    bind_group: wgpu::BindGroup,
-    size: (u32, u32),
-    has_frame: bool,
+    textures: HashMap<IcedWindowId, wgpu::Texture>,
+    bind_groups: HashMap<IcedWindowId, wgpu::BindGroup>,
+    sizes: HashMap<IcedWindowId, (u32, u32)>,
+    has_frames: HashMap<IcedWindowId, bool>,
 }
 
 impl Pipeline for ServoPipeline {
@@ -264,19 +284,15 @@ impl Pipeline for ServoPipeline {
             wgpu::TextureFormat::Rgba8Unorm
         };
 
-        // 1x1 placeholder so bind group is always valid
-        let (texture, view) = create_frame_texture(device, texel_format, 1, 1);
-        let bind_group = create_bind_group(device, &layout, &view, &sampler);
-
         Self {
             texel_format,
             layout,
             render_pipeline,
             sampler,
-            texture,
-            bind_group,
-            size: (1, 1),
-            has_frame: false,
+            textures: HashMap::new(),
+            bind_groups: HashMap::new(),
+            sizes: HashMap::new(),
+            has_frames: HashMap::new(),
         }
     }
 }
@@ -335,15 +351,19 @@ impl std::fmt::Debug for ServoPrimitive {
     }
 }
 
-pub fn render_servo(state: &mut MotoState) {
-    let shared = state.frame.clone();
-    let gl = state.rendering_context.gleam_gl_api();
+pub fn render_servo(state: &mut MotoState, window_id: IcedWindowId) {
+    let window = state
+        .windows
+        .get_mut(&window_id)
+        .expect("Failed to get window!");
+    let shared = window.frame.clone();
+    let gl = window.rendering_context.gleam_gl_api();
 
-    state
+    window
         .rendering_context
         .make_current()
         .expect("Failed to make rendering context current");
-    state.rendering_context.prepare_for_rendering();
+    window.rendering_context.prepare_for_rendering();
 
     // Capture surface FBO that will be rendered into
     let mut fbo = [0];
@@ -351,12 +371,12 @@ pub fn render_servo(state: &mut MotoState) {
         gl.get_integer_v(gleam::gl::FRAMEBUFFER_BINDING, &mut fbo);
     }
 
-    let Some(webview) = state.focused_webview.and_then(|w| state.webviews.get(&w)) else {
+    let Some(webview) = window.focused_webview.and_then(|w| state.webviews.get(&w)) else {
         return;
     };
     webview.paint();
 
-    let size = state.rendering_context.size();
+    let size = window.rendering_context.size();
     let mut pixels = shared.take_buffer(size.width as usize * size.height as usize * 4);
 
     gl.bind_framebuffer(gleam::gl::FRAMEBUFFER, fbo[0] as u32);
@@ -375,4 +395,6 @@ pub fn render_servo(state: &mut MotoState) {
         height: size.height,
         pixels,
     });
+
+    window.frame_dirty.set(false);
 }
