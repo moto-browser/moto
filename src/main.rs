@@ -70,6 +70,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
     servo.setup_logging();
 
     servo.set_preference("dom_webgl2_enabled", servo::PrefValue::Bool(true));
+    servo.set_preference("dom_webgpu_enabled", servo::PrefValue::Bool(true));
 
     let delegate = MotoWebViewDelegate::new(
         initial_window.address_bar.clone(),
