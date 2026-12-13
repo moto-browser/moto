@@ -8,6 +8,7 @@ use servo::webxr::{OpenXrAppInfo, OpenXrDiscovery};
 
 #[cfg_attr(target_os = "windows", expect(clippy::large_enum_variant))]
 enum XrDiscovery {
+    #[cfg(target_os = "windows")]
     OpenXr(OpenXrDiscovery),
 }
 
@@ -34,6 +35,7 @@ impl XrDiscoveryWebXrRegistry {
 }
 
 impl WebXrRegistry for XrDiscoveryWebXrRegistry {
+    #[allow(unused_variables)]
     fn register(&self, xr: &mut servo::webxr::MainThreadRegistry) {
         if let Some(xr_discovery) = self.xr_discovery.take() {
             match xr_discovery {
