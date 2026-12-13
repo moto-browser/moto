@@ -9,7 +9,7 @@ use iced::keyboard::key::Named as IcedNamedKey;
 use iced::mouse::Event as MouseEvent;
 use iced::mouse::ScrollDelta;
 use iced::window::{Event as IcedWindowEvent, Id as IcedWindowId};
-use servo::{Key, KeyState, MouseMoveEvent, NamedKey, WheelEvent};
+use servo::{Key, KeyState, Modifiers, MouseMoveEvent, NamedKey, WheelEvent};
 
 use crate::MotoMessage;
 use crate::MotoState;
@@ -147,6 +147,7 @@ pub fn handle_iced_event(
                             mode,
                         },
                         current_point,
+                        Modifiers::empty(),
                     )));
                 }
             }
