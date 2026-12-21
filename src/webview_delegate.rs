@@ -13,6 +13,7 @@ pub struct MotoWebViewDelegate {
     cursor_state: Rc<Cell<Cursor>>,
     frame_dirty: Rc<Cell<bool>>,
     favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
+    history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
 }
 
 impl MotoWebViewDelegate {
@@ -21,12 +22,14 @@ impl MotoWebViewDelegate {
         cursor_state: Rc<Cell<Cursor>>,
         frame_dirty: Rc<Cell<bool>>,
         favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
+        history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
     ) -> Self {
         Self {
             address_bar,
             cursor_state,
             frame_dirty,
             favicons,
+            history,
         }
     }
 }
@@ -58,6 +61,10 @@ impl WebViewDelegate for MotoWebViewDelegate {
         if status == LoadStatus::Started {
             self.favicons.borrow_mut().remove(&webview.id());
         }
+    }
+
+    fn notify_history_changed(&self, webview: WebView, entries: Vec<Url>, _current: usize) {
+        self.history.borrow_mut().insert(webview.id(), entries);
     }
 }
 

@@ -22,12 +22,19 @@ pub fn menubar_button<'a>(text: &'a str) -> Element<'a, MotoMessage> {
         .into()
 }
 
-pub fn menubar_list_item<'a>(text: &'a str, message: MotoMessage) -> Element<'a, MotoMessage> {
-    button(text)
-        .on_press(message)
-        .style(button::primary)
-        .width(128)
-        .into()
+pub fn menubar_list_item<'a>(
+    text: impl Into<String>,
+    message: MotoMessage,
+) -> Element<'a, MotoMessage> {
+    button(
+        iced::widget::text(text.into())
+            .wrapping(text::Wrapping::None)
+            .width(Length::Fill)
+            .align_x(Alignment::Start),
+    )
+    .on_press(message)
+    .style(button::primary)
+    .into()
 }
 
 pub fn tab<'a>(

@@ -19,10 +19,12 @@ use iced::widget::shader::Shader;
 use iced::widget::{Row, button, column, mouse_area, row, scrollable, text_input};
 use iced::window::{self as IcedWindow, Id as IcedWindowId};
 use iced::{Element, Event, Length, Subscription, Task};
+use iced_aw::menu::Item;
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
     EventLoopWaker, RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder, WebViewId,
 };
+use url::Url;
 
 use crate::chrome::{menubar_button, menubar_list_item, tab};
 use crate::input::handle_iced_event;
@@ -39,6 +41,7 @@ struct MotoState {
     servo: Option<Servo>,
     webviews: HashMap<WebViewId, WebView>,
     favicons: Rc<RefCell<HashMap<WebViewId, IcedImageHandle>>>,
+    history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
     windows: HashMap<IcedWindowId, MotoWindow>,
     focused_window: Option<IcedWindowId>,
 }
@@ -48,7 +51,8 @@ impl Default for MotoState {
         Self {
             servo: None,
             webviews: HashMap::new(),
-            favicons: Rc::new(RefCell::new(HashMap::new())),
+            favicons: Default::default(),
+            history: Default::default(),
             windows: HashMap::new(),
             focused_window: None,
         }
@@ -84,6 +88,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         initial_window.cursor_state.clone(),
         initial_window.frame_dirty.clone(),
         state.favicons.clone(),
+        state.history.clone(),
     );
 
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
@@ -118,6 +123,7 @@ enum MotoMessage {
     TabSelected(WebViewId, IcedWindowId),
     RefreshTab(WebViewId),
     NewWindow,
+    Todo,
 }
 
 pub struct MotoEventLoop {
@@ -256,6 +262,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 window.cursor_state.clone(),
                 window.frame_dirty.clone(),
                 state.favicons.clone(),
+                state.history.clone(),
             );
             let webview = WebViewBuilder::new(servo, window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
@@ -326,6 +333,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 new_window.cursor_state.clone(),
                 new_window.frame_dirty.clone(),
                 state.favicons.clone(),
+                state.history.clone(),
             );
 
             let webview = WebViewBuilder::new(servo, new_window.rendering_context.clone())
@@ -346,6 +354,9 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             state.focused_window.replace(id);
             return task.discard();
         }
+        MotoMessage::Todo => {
+            todo!("Handle MotoMessage for whatever you just did")
+        }
     }
 
     Task::none()
@@ -360,6 +371,19 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
         return column![].into();
     };
     let webview = state.webviews.get(&id);
+    let recent_urls: Vec<Url> = state
+        .history
+        .borrow()
+        .get(&id)
+        .map(|entries| entries.iter().rev().take(5).cloned().collect())
+        .unwrap_or_default();
+    let history_menu = Menu::new(
+        recent_urls
+            .into_iter()
+            .map(|url| Item::new(menubar_list_item(url.to_string(), MotoMessage::Todo)))
+            .collect(),
+    )
+    .width(320);
     let tabs: Vec<_> = {
         let favicons = state.favicons.borrow();
         window
@@ -397,8 +421,8 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                 ))
                 .width(128)
             ),
-            (menubar_button("History")), // TODO: History
-            (menubar_button("Help")),    // TODO: Help
+            (menubar_button("History"), history_menu.width(256)),
+            (menubar_button("Help")), // TODO: Help
         )
         .height(24),
         // Tabs
