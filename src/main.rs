@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 mod chrome;
+mod delegates;
 mod input;
 mod rendering;
-mod webview_delegate;
 mod webxr;
 mod window;
 
@@ -27,9 +27,9 @@ use servo::{
 use url::Url;
 
 use crate::chrome::{menubar_button, menubar_list_item, tab};
+use crate::delegates::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
-use crate::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
 use crate::webxr::XrDiscoveryWebXrRegistry;
 use crate::window::MotoWindow;
 
