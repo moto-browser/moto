@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 mod chrome;
+mod db;
 mod delegates;
 mod input;
 mod rendering;
@@ -10,6 +11,7 @@ mod window;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::str::FromStr;
 
 use iced::event::Status;
 use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
@@ -27,6 +29,7 @@ use servo::{
 use url::Url;
 
 use crate::chrome::{menubar_button, menubar_list_item, tab};
+use crate::db::MotoDb;
 use crate::delegates::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
@@ -44,6 +47,7 @@ struct MotoState {
     history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
     windows: HashMap<IcedWindowId, MotoWindow>,
     focused_window: Option<IcedWindowId>,
+    db: MotoDb,
 }
 
 impl Default for MotoState {
@@ -55,11 +59,17 @@ impl Default for MotoState {
             history: Default::default(),
             windows: HashMap::new(),
             focused_window: None,
+            db: MotoDb::new(),
         }
     }
 }
 
 fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
+    // Do initial DB work
+    if !state.db.has_bookmarks_table().unwrap() {
+        state.db.create_bookmarks_table().unwrap();
+    }
+
     let initial_window = state
         .focused_window
         .and_then(|id| state.windows.get_mut(&id))
@@ -116,6 +126,7 @@ enum MotoMessage {
     AddressBarSubmit(IcedWindowId),
     HistoryBack(IcedWindowId),
     HistoryForward(IcedWindowId),
+    HistoryLoad(IcedWindowId, String),
     Quit,
     ViewportResized((u32, u32), IcedWindowId),
     NewTab(IcedWindowId),
@@ -123,6 +134,7 @@ enum MotoMessage {
     TabSelected(WebViewId, IcedWindowId),
     RefreshTab(WebViewId),
     NewWindow,
+    ToggleBookmark(String, String),
     Todo,
 }
 
@@ -231,6 +243,20 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .expect("Failed to get window!");
             if let Some(id) = &window.focused_webview {
                 state.webviews.get(id).map(|w| w.go_forward(1));
+            }
+        }
+        MotoMessage::HistoryLoad(window_id, url) => {
+            let window = state
+                .windows
+                .get_mut(&window_id)
+                .expect("Failed to get window!");
+            if let Some(id) = &window.focused_webview
+                && let Ok(servo_url) = Url::from_str(&url)
+            {
+                *window.address_bar.borrow_mut() = url.clone();
+                if let Some(w) = state.webviews.get(id) {
+                    w.load(servo_url)
+                }
             }
         }
         MotoMessage::Quit => {
@@ -354,6 +380,13 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             state.focused_window.replace(id);
             return task.discard();
         }
+        MotoMessage::ToggleBookmark(url, title) => {
+            let bookmarks = state.db.get_bookmarks();
+            let _ = match bookmarks.iter().find(|b| b.url == url) {
+                Some(bookmark) => state.db.remove_bookmark(&bookmark.url),
+                None => state.db.add_bookmark(&url, &title),
+            };
+        }
         MotoMessage::Todo => {
             todo!("Handle MotoMessage for whatever you just did")
         }
@@ -384,6 +417,26 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
             .collect(),
     )
     .width(320);
+    let bookmarks = state.db.get_bookmarks();
+    let is_bookmarked = bookmarks
+        .iter()
+        .find(|b| b.url == *window.address_bar.borrow())
+        .is_some();
+    let bookmarks_menu = if !bookmarks.is_empty() {
+        Menu::new(
+            bookmarks
+                .into_iter()
+                .map(|bookmark| {
+                    Item::new(menubar_list_item(
+                        bookmark.title,
+                        MotoMessage::HistoryLoad(window_id, bookmark.url),
+                    ))
+                })
+                .collect(),
+        )
+    } else {
+        Menu::new(vec![Item::new(iced::widget::text("No bookmarks"))])
+    };
     let tabs: Vec<_> = {
         let favicons = state.favicons.borrow();
         window
@@ -422,6 +475,7 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                 .width(128)
             ),
             (menubar_button("History"), history_menu.width(256)),
+            (menubar_button("Bookmarks"), bookmarks_menu.width(256)),
             (menubar_button("Help")), // TODO: Help
         )
         .height(24),
@@ -455,6 +509,17 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
             text_input("Type URL here...", &window.address_bar.borrow_mut())
                 .on_input(move |value| MotoMessage::AddressBarChanged(value, window_id))
                 .on_submit(MotoMessage::AddressBarSubmit(window_id)),
+            button(if is_bookmarked { "★" } else { "☆" })
+                .on_press_maybe(webview.and_then(|w| {
+                    w.url().map(|url| {
+                        MotoMessage::ToggleBookmark(
+                            url.to_string(),
+                            w.page_title().unwrap_or("Page".to_string()),
+                        )
+                    })
+                }))
+                .padding([2, 4])
+                .height(32),
         ]
         .height(32),
         // Servo view

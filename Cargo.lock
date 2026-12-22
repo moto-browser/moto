@@ -4300,6 +4300,7 @@ dependencies = [
  "gleam",
  "iced",
  "iced_aw",
+ "rusqlite",
  "servo",
  "surfman",
  "url",
