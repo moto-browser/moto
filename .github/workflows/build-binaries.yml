@@ -1,0 +1,146 @@
+name: Build release binaries
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version label for artifact names (default: Cargo.toml version)"
+        required: false
+        type: string
+      release_tag:
+        description: "Optional tag to attach archives to a draft GitHub Release"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-binaries-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+          - name: linux-x86_64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - name: macos-aarch64
+            os: macos-15
+            target: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo gpg --dearmor -o /usr/share/keyrings/llvm-snapshot.gpg
+          echo "deb [signed-by=/usr/share/keyrings/llvm-snapshot.gpg] http://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main" | sudo tee /etc/apt/sources.list.d/llvm-22.list
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential pkg-config cmake clang-22 libclang-22-dev \
+            libx11-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev \
+            libfontconfig1-dev libfreetype6-dev libssl-dev libudev-dev \
+            libasound2-dev libpulse-dev
+
+      - name: Use LLVM 22 for bindgen (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
+          echo "LIBCLANG_PATH=/usr/lib/llvm-22/lib" >> "$GITHUB_ENV"
+
+      - name: Use Visual Studio's LLVM for bindgen (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $libclang = & $vswhere -latest -products * `
+            -requires Microsoft.VisualStudio.Component.VC.Llvm.Clang `
+            -find "VC\Tools\Llvm\x64\bin\libclang.dll" | Select-Object -First 1
+          if (-not $libclang) { throw "libclang.dll not found in Visual Studio" }
+          $dir = Split-Path $libclang.Trim()
+          "LIBCLANG_PATH=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        shell: bash
+        run: cargo build --release --locked --target ${{ matrix.target }}
+
+      - name: Package
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          version="${INPUT_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)}"
+          out="moto-${version}-${TARGET}"
+          mkdir -p "dist/$out"
+          cp LICENSE README.md "dist/$out/"
+
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp "target/${TARGET}/release/moto.exe" "dist/$out/"
+            powershell -NoProfile -Command \
+              "Compress-Archive -Path 'dist/$out' -DestinationPath 'dist/$out.zip'"
+            archive="$out.zip"
+          else
+            cp "target/${TARGET}/release/moto" "dist/$out/"
+            tar -czf "dist/$out.tar.gz" -C dist "$out"
+            archive="$out.tar.gz"
+          fi
+
+          if command -v sha256sum >/dev/null; then
+            (cd dist && sha256sum "$archive") > "dist/$out.sha256"
+          else
+            (cd dist && shasum -a 256 "$archive") > "dist/$out.sha256"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moto-${{ matrix.name }}
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/*.sha256
+          retention-days: 90
+
+  publish:
+    needs: build
+    if: inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create draft release if needed and upload archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" \
+              --title "Moto $TAG" --generate-notes
+          gh release upload "$TAG" artifacts/* --clobber
