@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use std::fs;
+use std::path::PathBuf;
+
 use rusqlite::{Connection, Result};
 
 #[derive(Clone, Default)]
@@ -19,9 +22,24 @@ pub struct MotoDb {
     db: Connection,
 }
 
+fn database_path() -> PathBuf {
+    match dirs::data_dir() {
+        Some(dir) => dir.join("Moto").join("moto.db"),
+        None => PathBuf::from("moto.db"),
+    }
+}
+
 impl MotoDb {
     pub fn new() -> Self {
-        let db = Connection::open("moto.db").expect("Failed to open Moto DB!");
+        let path = database_path();
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent).expect("Failed to create Moto data directory!");
+            }
+        }
+        let db = Connection::open(&path).unwrap_or_else(|error| {
+            panic!("Failed to open Moto DB at {}: {error}", path.display())
+        });
         let this = Self { db };
         this.init().expect("Failed to initialize Moto DB!");
         this
