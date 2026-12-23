@@ -8,12 +8,19 @@ use iced::mouse::Interaction;
 use servo::{Cursor, LoadStatus, PixelFormat, WebView, WebViewDelegate, WebViewId};
 use url::Url;
 
+pub enum HistoryEvent {
+    Visit(Url),
+    Title { url: Url, title: String },
+}
+
 pub struct MotoWebViewDelegate {
     address_bar: Rc<RefCell<String>>,
     cursor_state: Rc<Cell<Cursor>>,
     frame_dirty: Rc<Cell<bool>>,
     favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
-    history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
+    history_events: Rc<RefCell<Vec<HistoryEvent>>>,
+    current_url: RefCell<Option<Url>>,
+    navigation_history: RefCell<Vec<Url>>,
 }
 
 impl MotoWebViewDelegate {
@@ -22,14 +29,16 @@ impl MotoWebViewDelegate {
         cursor_state: Rc<Cell<Cursor>>,
         frame_dirty: Rc<Cell<bool>>,
         favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
-        history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
+        history_events: Rc<RefCell<Vec<HistoryEvent>>>,
     ) -> Self {
         Self {
             address_bar,
             cursor_state,
             frame_dirty,
             favicons,
-            history,
+            history_events,
+            current_url: RefCell::new(None),
+            navigation_history: RefCell::new(Vec::new()),
         }
     }
 }
@@ -40,7 +49,20 @@ impl WebViewDelegate for MotoWebViewDelegate {
     }
 
     fn notify_url_changed(&self, _webview: WebView, url: Url) {
+        self.current_url.replace(Some(url.clone()));
         self.address_bar.replace(url.to_string());
+    }
+
+    fn notify_page_title_changed(&self, _webview: WebView, title: Option<String>) {
+        let Some(title) = title.filter(|title| !title.trim().is_empty()) else {
+            return;
+        };
+        let Some(url) = self.current_url.borrow().clone() else {
+            return;
+        };
+        self.history_events
+            .borrow_mut()
+            .push(HistoryEvent::Title { url, title });
     }
 
     fn notify_cursor_changed(&self, _: WebView, cursor: Cursor) {
@@ -63,8 +85,19 @@ impl WebViewDelegate for MotoWebViewDelegate {
         }
     }
 
-    fn notify_history_changed(&self, webview: WebView, entries: Vec<Url>, _current: usize) {
-        self.history.borrow_mut().insert(webview.id(), entries);
+    fn notify_history_changed(&self, _webview: WebView, entries: Vec<Url>, current: usize) {
+        let previous_url = self.navigation_history.borrow().get(current).cloned();
+        let current_url = entries.get(current).cloned();
+
+        if let Some(url) = current_url
+            && previous_url.as_ref() != Some(&url)
+        {
+            self.history_events
+                .borrow_mut()
+                .push(HistoryEvent::Visit(url));
+        }
+
+        *self.navigation_history.borrow_mut() = entries;
     }
 }
 

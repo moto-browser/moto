@@ -37,6 +37,33 @@ pub fn menubar_list_item<'a>(
     .into()
 }
 
+pub fn menubar_history_item<'a>(
+    label: impl Into<String>,
+    url: String,
+    id: i64,
+    window_id: IcedWindowId,
+) -> Element<'a, MotoMessage> {
+    let mut shortened_label = label.into();
+    shortened_label.truncate(32);
+    row![
+        button(
+            iced::widget::text(shortened_label)
+                .wrapping(text::Wrapping::None)
+                .width(Length::Fill)
+                .align_x(Alignment::Start),
+        )
+        .on_press(MotoMessage::NavigateTo(window_id, url))
+        .style(button::primary)
+        .width(Length::Fill),
+        button("×")
+            .on_press(MotoMessage::HistoryRemove(id))
+            .style(button::primary)
+            .padding([0, 4]),
+    ]
+    .width(Length::Fill)
+    .into()
+}
+
 pub fn tab<'a>(
     id: WebViewId,
     window_id: IcedWindowId,

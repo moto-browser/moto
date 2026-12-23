@@ -2,7 +2,15 @@
 
 use rusqlite::{Connection, Result};
 
-pub struct Bookmark {
+#[derive(Clone, Default)]
+pub struct SiteInfo {
+    pub url: String,
+    pub title: String,
+}
+
+#[derive(Clone, Default)]
+pub struct HistoryEntry {
+    pub id: i64,
     pub url: String,
     pub title: String,
 }
@@ -13,46 +21,85 @@ pub struct MotoDb {
 
 impl MotoDb {
     pub fn new() -> Self {
-        Self {
-            db: Connection::open("moto.db").expect("Failed to open Moto DB!"),
-        }
+        let db = Connection::open("moto.db").expect("Failed to open Moto DB!");
+        let this = Self { db };
+        this.init().expect("Failed to initialize Moto DB!");
+        this
     }
 
-    pub(crate) fn has_bookmarks_table(&self) -> Result<bool> {
-        self.db.table_exists(Some("moto"), "bookmarks")
-    }
-
-    pub(crate) fn create_bookmarks_table(&self) -> Result<()> {
-        self.db.execute(
-            "CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT, title TEXT)",
-            [],
+    fn init(&self) -> Result<()> {
+        self.db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY, url TEXT, title TEXT);
+             CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY, url TEXT, title TEXT);",
         )?;
         Ok(())
     }
 
-    pub(crate) fn get_bookmarks(&self) -> Vec<Bookmark> {
-        let mut stmt = self.db.prepare("SELECT * FROM bookmarks").unwrap();
-        let rows = stmt.query([]).unwrap();
-        rows.mapped(|row| {
-            let url: String = row.get(1).unwrap();
-            let title: String = row.get(2).unwrap();
-            Ok(Bookmark { url, title })
-        })
-        .map(|bookmark| bookmark.unwrap())
-        .collect()
+    pub(crate) fn get_bookmarks(&self) -> Result<Vec<SiteInfo>> {
+        let mut stmt = self
+            .db
+            .prepare("SELECT url, COALESCE(title, '') FROM bookmarks WHERE url IS NOT NULL")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(SiteInfo {
+                url: row.get(0)?,
+                title: row.get(1)?,
+            })
+        })?;
+        rows.collect()
     }
 
     pub(crate) fn add_bookmark(&self, url: &str, title: &str) -> Result<()> {
         self.db.execute(
             "INSERT INTO bookmarks (url, title) VALUES (?1, ?2)",
-            [&url, &title],
+            [url, title],
         )?;
         Ok(())
     }
 
     pub(crate) fn remove_bookmark(&self, url: &str) -> Result<()> {
         self.db
-            .execute("DELETE FROM bookmarks WHERE url = ?1", [&url])?;
+            .execute("DELETE FROM bookmarks WHERE url = ?1", [url])?;
+        Ok(())
+    }
+
+    pub(crate) fn get_history(&self) -> Result<Vec<HistoryEntry>> {
+        let mut stmt = self.db.prepare(
+            "SELECT id, url, COALESCE(title, '') FROM history
+             WHERE url IS NOT NULL AND url <> ''
+             ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(HistoryEntry {
+                id: row.get(0)?,
+                url: row.get(1)?,
+                title: row.get(2)?,
+            })
+        })?;
+        rows.collect()
+    }
+
+    pub(crate) fn add_history_entry(&self, url: &str) -> Result<()> {
+        self.db
+            .execute("INSERT INTO history (url, title) VALUES (?1, '')", [url])?;
+        Ok(())
+    }
+
+    pub(crate) fn update_history_title(&self, url: &str, title: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE history SET title = ?1
+             WHERE id = (SELECT id FROM history WHERE url = ?2 ORDER BY id DESC LIMIT 1)",
+            [title, url],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn remove_history_entry(&self, id: i64) -> Result<()> {
+        self.db.execute("DELETE FROM history WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub(crate) fn clear_history(&self) -> Result<()> {
+        self.db.execute("DELETE FROM history", [])?;
         Ok(())
     }
 }

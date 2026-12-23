@@ -18,7 +18,7 @@ use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::widget::image::Handle as IcedImageHandle;
 use iced::widget::shader::Shader;
-use iced::widget::{Row, button, column, mouse_area, row, scrollable, text_input};
+use iced::widget::{Row, button, column, container, mouse_area, row, scrollable, text, text_input};
 use iced::window::{self as IcedWindow, Id as IcedWindowId};
 use iced::{Element, Event, Length, Subscription, Task};
 use iced_aw::menu::Item;
@@ -28,9 +28,11 @@ use servo::{
 };
 use url::Url;
 
-use crate::chrome::{menubar_button, menubar_list_item, tab};
-use crate::db::MotoDb;
-use crate::delegates::webview_delegate::{MotoWebViewDelegate, interaction_for_cursor};
+use crate::chrome::{menubar_button, menubar_history_item, menubar_list_item, tab};
+use crate::db::{HistoryEntry, MotoDb, SiteInfo};
+use crate::delegates::webview_delegate::{
+    HistoryEvent, MotoWebViewDelegate, interaction_for_cursor,
+};
 use crate::input::handle_iced_event;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
 use crate::webxr::XrDiscoveryWebXrRegistry;
@@ -44,7 +46,9 @@ struct MotoState {
     servo: Option<Servo>,
     webviews: HashMap<WebViewId, WebView>,
     favicons: Rc<RefCell<HashMap<WebViewId, IcedImageHandle>>>,
-    history: Rc<RefCell<HashMap<WebViewId, Vec<Url>>>>,
+    history_events: Rc<RefCell<Vec<HistoryEvent>>>,
+    history: Vec<HistoryEntry>,
+    bookmarks: Vec<SiteInfo>,
     windows: HashMap<IcedWindowId, MotoWindow>,
     focused_window: Option<IcedWindowId>,
     db: MotoDb,
@@ -56,7 +60,9 @@ impl Default for MotoState {
             servo: None,
             webviews: HashMap::new(),
             favicons: Default::default(),
-            history: Default::default(),
+            history_events: Default::default(),
+            history: Vec::new(),
+            bookmarks: Vec::new(),
             windows: HashMap::new(),
             focused_window: None,
             db: MotoDb::new(),
@@ -64,11 +70,51 @@ impl Default for MotoState {
     }
 }
 
-fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
-    // Do initial DB work
-    if !state.db.has_bookmarks_table().unwrap() {
-        state.db.create_bookmarks_table().unwrap();
+impl MotoState {
+    fn reload_history(&mut self) {
+        match self.db.get_history() {
+            Ok(history) => self.history = history,
+            Err(error) => eprintln!("Failed to load history: {error}"),
+        }
     }
+
+    fn reload_bookmarks(&mut self) {
+        match self.db.get_bookmarks() {
+            Ok(bookmarks) => self.bookmarks = bookmarks,
+            Err(error) => eprintln!("Failed to load bookmarks: {error}"),
+        }
+    }
+
+    fn process_history_events(&mut self) {
+        let events: Vec<HistoryEvent> = self.history_events.borrow_mut().drain(..).collect();
+        let mut history_changed = false;
+
+        for event in events {
+            let result = match event {
+                HistoryEvent::Visit(url) => {
+                    history_changed = true;
+                    self.db.add_history_entry(url.as_str())
+                }
+                HistoryEvent::Title { url, title } => {
+                    history_changed = true;
+                    self.db.update_history_title(url.as_str(), &title)
+                }
+            };
+
+            if let Err(error) = result {
+                eprintln!("Failed to update history: {error}");
+            }
+        }
+
+        if history_changed {
+            self.reload_history();
+        }
+    }
+}
+
+fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
+    state.reload_history();
+    state.reload_bookmarks();
 
     let initial_window = state
         .focused_window
@@ -98,7 +144,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         initial_window.cursor_state.clone(),
         initial_window.frame_dirty.clone(),
         state.favicons.clone(),
-        state.history.clone(),
+        state.history_events.clone(),
     );
 
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
@@ -126,7 +172,9 @@ enum MotoMessage {
     AddressBarSubmit(IcedWindowId),
     HistoryBack(IcedWindowId),
     HistoryForward(IcedWindowId),
-    HistoryLoad(IcedWindowId, String),
+    HistoryRemove(i64),
+    HistoryClear,
+    NavigateTo(IcedWindowId, String),
     Quit,
     ViewportResized((u32, u32), IcedWindowId),
     NewTab(IcedWindowId),
@@ -135,7 +183,6 @@ enum MotoMessage {
     RefreshTab(WebViewId),
     NewWindow,
     ToggleBookmark(String, String),
-    Todo,
 }
 
 pub struct MotoEventLoop {
@@ -188,6 +235,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             if let Some(servo) = &mut state.servo {
                 servo.spin_event_loop();
             }
+            state.process_history_events();
 
             let dirty_windows: Vec<IcedWindowId> = state
                 .windows
@@ -220,11 +268,11 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 .windows
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
-            if let Some(id) = &window.focused_webview {
-                let url = window.address_bar.borrow().parse().unwrap();
-                if let Some(w) = state.webviews.get(id) {
-                    w.load(url)
-                }
+            if let Some(id) = &window.focused_webview
+                && let Ok(url) = window.address_bar.borrow().parse::<Url>()
+                && let Some(w) = state.webviews.get(id)
+            {
+                w.load(url);
             }
         }
         MotoMessage::HistoryBack(window_id) => {
@@ -245,7 +293,19 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 state.webviews.get(id).map(|w| w.go_forward(1));
             }
         }
-        MotoMessage::HistoryLoad(window_id, url) => {
+        MotoMessage::HistoryRemove(id) => {
+            if let Err(error) = state.db.remove_history_entry(id) {
+                eprintln!("Failed to remove history entry: {error}");
+            }
+            state.reload_history();
+        }
+        MotoMessage::HistoryClear => {
+            if let Err(error) = state.db.clear_history() {
+                eprintln!("Failed to clear history: {error}");
+            }
+            state.reload_history();
+        }
+        MotoMessage::NavigateTo(window_id, url) => {
             let window = state
                 .windows
                 .get_mut(&window_id)
@@ -253,9 +313,9 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             if let Some(id) = &window.focused_webview
                 && let Ok(servo_url) = Url::from_str(&url)
             {
-                *window.address_bar.borrow_mut() = url.clone();
+                *window.address_bar.borrow_mut() = servo_url.to_string();
                 if let Some(w) = state.webviews.get(id) {
-                    w.load(servo_url)
+                    w.load(servo_url);
                 }
             }
         }
@@ -288,7 +348,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 window.cursor_state.clone(),
                 window.frame_dirty.clone(),
                 state.favicons.clone(),
-                state.history.clone(),
+                state.history_events.clone(),
             );
             let webview = WebViewBuilder::new(servo, window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
@@ -359,7 +419,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 new_window.cursor_state.clone(),
                 new_window.frame_dirty.clone(),
                 state.favicons.clone(),
-                state.history.clone(),
+                state.history_events.clone(),
             );
 
             let webview = WebViewBuilder::new(servo, new_window.rendering_context.clone())
@@ -381,14 +441,14 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             return task.discard();
         }
         MotoMessage::ToggleBookmark(url, title) => {
-            let bookmarks = state.db.get_bookmarks();
-            let _ = match bookmarks.iter().find(|b| b.url == url) {
+            let result = match state.bookmarks.iter().find(|bookmark| bookmark.url == url) {
                 Some(bookmark) => state.db.remove_bookmark(&bookmark.url),
                 None => state.db.add_bookmark(&url, &title),
             };
-        }
-        MotoMessage::Todo => {
-            todo!("Handle MotoMessage for whatever you just did")
+            if let Err(error) = result {
+                eprintln!("Failed to update bookmark: {error}");
+            }
+            state.reload_bookmarks();
         }
     }
 
@@ -404,38 +464,65 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
         return column![].into();
     };
     let webview = state.webviews.get(&id);
-    let recent_urls: Vec<Url> = state
+    let separator = || {
+        Item::new(
+            container(iced::widget::rule::horizontal(1))
+                .padding([4, 0])
+                .width(Length::Fill),
+        )
+        .close_on_click(false)
+    };
+    let mut history_items: Vec<Item<'_, _, _, _>> = state
         .history
-        .borrow()
-        .get(&id)
-        .map(|entries| entries.iter().rev().take(5).cloned().collect())
-        .unwrap_or_default();
-    let history_menu = Menu::new(
-        recent_urls
-            .into_iter()
-            .map(|url| Item::new(menubar_list_item(url.to_string(), MotoMessage::Todo)))
-            .collect(),
-    )
-    .width(320);
-    let bookmarks = state.db.get_bookmarks();
-    let is_bookmarked = bookmarks
         .iter()
-        .find(|b| b.url == *window.address_bar.borrow())
-        .is_some();
-    let bookmarks_menu = if !bookmarks.is_empty() {
+        .map(|entry| {
+            let label = if entry.title.trim().is_empty() {
+                entry.url.clone()
+            } else {
+                entry.title.clone()
+            };
+            Item::new(menubar_history_item(
+                label,
+                entry.url.clone(),
+                entry.id,
+                window_id,
+            ))
+        })
+        .collect();
+    if history_items.is_empty() {
+        history_items.push(Item::new(text("No history")));
+    } else {
+        history_items.push(separator());
+        history_items.push(Item::new(menubar_list_item(
+            "Clear History",
+            MotoMessage::HistoryClear,
+        )));
+    }
+    let history_menu = Menu::new(history_items).width(320);
+    let is_bookmarked = state
+        .bookmarks
+        .iter()
+        .any(|bookmark| bookmark.url == *window.address_bar.borrow());
+    let bookmarks_menu = if !state.bookmarks.is_empty() {
         Menu::new(
-            bookmarks
-                .into_iter()
+            state
+                .bookmarks
+                .iter()
                 .map(|bookmark| {
+                    let label = if bookmark.title.trim().is_empty() {
+                        bookmark.url.clone()
+                    } else {
+                        bookmark.title.clone()
+                    };
                     Item::new(menubar_list_item(
-                        bookmark.title,
-                        MotoMessage::HistoryLoad(window_id, bookmark.url),
+                        label,
+                        MotoMessage::NavigateTo(window_id, bookmark.url.clone()),
                     ))
                 })
                 .collect(),
         )
     } else {
-        Menu::new(vec![Item::new(iced::widget::text("No bookmarks"))])
+        Menu::new(vec![Item::new(text("No bookmarks"))])
     };
     let tabs: Vec<_> = {
         let favicons = state.favicons.borrow();
@@ -474,7 +561,7 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                 ))
                 .width(128)
             ),
-            (menubar_button("History"), history_menu.width(256)),
+            (menubar_button("History"), history_menu),
             (menubar_button("Bookmarks"), bookmarks_menu.width(256)),
             (menubar_button("Help")), // TODO: Help
         )
