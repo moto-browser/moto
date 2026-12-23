@@ -201,6 +201,13 @@ impl EventLoopWaker for MotoEventLoop {
     }
 }
 
+const WINDOW_ICON_BYTES: &[u8] = include_bytes!("../res/moto32.png");
+
+fn window_icon() -> iced::window::Icon {
+    iced::window::icon::from_file_data(WINDOW_ICON_BYTES, None)
+        .expect("Failed to decode embedded window icon!")
+}
+
 fn main() -> iced::Result {
     iced::daemon(boot, update, view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
@@ -210,7 +217,7 @@ fn main() -> iced::Result {
 
 fn boot() -> (MotoState, Task<MotoMessage>) {
     let settings = iced::window::Settings {
-        icon: Some(iced::window::icon::from_file("res/moto32.png").unwrap()),
+        icon: Some(window_icon()),
         ..Default::default()
     };
     let (id, task) = IcedWindow::open(settings);
@@ -407,7 +414,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 panic!("Could not find Servo!");
             };
             let settings = iced::window::Settings {
-                icon: Some(iced::window::icon::from_file("res/moto32.png").unwrap()),
+                icon: Some(window_icon()),
                 ..Default::default()
             };
             let (id, task) = IcedWindow::open(settings);
