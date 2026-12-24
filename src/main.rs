@@ -24,12 +24,14 @@ use iced::{Element, Event, Length, Subscription, Task};
 use iced_aw::menu::Item;
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
-    EventLoopWaker, RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder, WebViewId,
+    EventLoopWaker, GamepadIndex, RenderingContext, Servo, ServoBuilder, WebView, WebViewBuilder,
+    WebViewId,
 };
 use url::Url;
 
 use crate::chrome::{menubar_button, menubar_history_item, menubar_list_item, tab};
 use crate::db::{HistoryEntry, MotoDb, SiteInfo};
+use crate::delegates::gamepad_delegate::MotoGamepadDelegate;
 use crate::delegates::webview_delegate::{
     HistoryEvent, MotoWebViewDelegate, interaction_for_cursor,
 };
@@ -44,6 +46,7 @@ surfman::declare_surfman!();
 /// Top-level app state passed around to iced.
 struct MotoState {
     servo: Option<Servo>,
+    gamepad_delegate: Option<Rc<MotoGamepadDelegate>>,
     webviews: HashMap<WebViewId, WebView>,
     favicons: Rc<RefCell<HashMap<WebViewId, IcedImageHandle>>>,
     history_events: Rc<RefCell<Vec<HistoryEvent>>>,
@@ -58,6 +61,7 @@ impl Default for MotoState {
     fn default() -> Self {
         Self {
             servo: None,
+            gamepad_delegate: None,
             webviews: HashMap::new(),
             favicons: Default::default(),
             history_events: Default::default(),
@@ -112,7 +116,7 @@ impl MotoState {
     }
 }
 
-fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
+fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<MotoServoEvent>) {
     state.reload_history();
     state.reload_bookmarks();
 
@@ -127,9 +131,13 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
         .expect("Failed to make rendering context current");
 
     let servo = ServoBuilder::default()
-        .event_loop_waker(Box::new(MotoEventLoop { sender }))
+        .event_loop_waker(Box::new(MotoEventLoop {
+            sender: sender.clone(),
+        }))
         .build();
     servo.setup_logging();
+
+    let gamepad_delegate = Rc::new(MotoGamepadDelegate::new(sender));
 
     // Setup WebXR
     let webxr_registry = XrDiscoveryWebXrRegistry::new_boxed();
@@ -149,6 +157,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
 
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
         .delegate(Rc::new(delegate))
+        .gamepad_delegate(gamepad_delegate.clone())
         .url("https://www.servo.org/".parse().unwrap())
         .build();
 
@@ -160,12 +169,30 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<()>) {
     initial_window.focused_webview = Some(webview.id());
     initial_window.tab_list.push(webview.id());
     state.webviews.insert(webview.id(), webview);
+    state.gamepad_delegate = Some(gamepad_delegate);
     state.servo = Some(servo);
+}
+
+fn spin_servo(state: &mut MotoState) {
+    if let Some(servo) = &mut state.servo {
+        servo.spin_event_loop();
+    }
+    state.process_history_events();
+
+    let dirty_windows: Vec<IcedWindowId> = state
+        .windows
+        .iter()
+        .filter_map(|(id, w)| w.frame_dirty.get().then_some(*id))
+        .collect();
+
+    for window in dirty_windows {
+        render_servo(state, window);
+    }
 }
 
 #[derive(Clone)]
 enum MotoMessage {
-    InstallWaker(UnboundedSender<()>),
+    InstallWaker(UnboundedSender<MotoServoEvent>),
     ServoWake,
     IcedEvent(Event, Status, IcedWindowId),
     AddressBarChanged(String, IcedWindowId),
@@ -183,10 +210,11 @@ enum MotoMessage {
     RefreshTab(WebViewId),
     NewWindow,
     ToggleBookmark(String, String),
+    Gamepad(gilrs::Event, String, GamepadIndex),
 }
 
 pub struct MotoEventLoop {
-    sender: UnboundedSender<()>,
+    sender: UnboundedSender<MotoServoEvent>,
 }
 
 impl EventLoopWaker for MotoEventLoop {
@@ -197,7 +225,7 @@ impl EventLoopWaker for MotoEventLoop {
     }
 
     fn wake(&self) {
-        let _ = self.sender.unbounded_send(());
+        let _ = self.sender.unbounded_send(MotoServoEvent::Wake);
     }
 }
 
@@ -239,25 +267,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             }
         }
         MotoMessage::ServoWake => {
-            if let Some(servo) = &mut state.servo {
-                servo.spin_event_loop();
-            }
-            state.process_history_events();
-
-            let dirty_windows: Vec<IcedWindowId> = state
-                .windows
-                .iter()
-                .filter_map(|(id, w)| w.frame_dirty.get().then_some(Some(*id)))
-                .flatten()
-                .collect();
-
-            if dirty_windows.is_empty() {
-                return Task::none();
-            }
-
-            for window in dirty_windows {
-                render_servo(state, window);
-            }
+            spin_servo(state);
         }
         MotoMessage::IcedEvent(event, status, window_id) => {
             return handle_iced_event(state, event, status, window_id);
@@ -346,6 +356,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             let Some(servo) = &state.servo else {
                 return Task::none();
             };
+            let gamepad_delegate = state.gamepad_delegate.clone();
             let window = state
                 .windows
                 .get_mut(&window_id)
@@ -357,10 +368,13 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 state.favicons.clone(),
                 state.history_events.clone(),
             );
-            let webview = WebViewBuilder::new(servo, window.rendering_context.clone())
+            let mut builder = WebViewBuilder::new(servo, window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
-                .url("https://duckduckgo.com".parse().unwrap())
-                .build();
+                .url("https://duckduckgo.com".parse().unwrap());
+            if let Some(gamepad_delegate) = gamepad_delegate {
+                builder = builder.gamepad_delegate(gamepad_delegate);
+            }
+            let webview = builder.build();
 
             if let Some(old_id) = window.focused_webview.replace(webview.id())
                 && let Some(w) = state.webviews.get(&old_id)
@@ -413,6 +427,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             let Some(servo) = &state.servo else {
                 panic!("Could not find Servo!");
             };
+            let gamepad_delegate = state.gamepad_delegate.clone();
             let settings = iced::window::Settings {
                 icon: Some(window_icon()),
                 ..Default::default()
@@ -429,10 +444,13 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 state.history_events.clone(),
             );
 
-            let webview = WebViewBuilder::new(servo, new_window.rendering_context.clone())
+            let mut builder = WebViewBuilder::new(servo, new_window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
-                .url("https://www.servo.org/".parse().unwrap())
-                .build();
+                .url("https://www.servo.org/".parse().unwrap());
+            if let Some(gamepad_delegate) = gamepad_delegate {
+                builder = builder.gamepad_delegate(gamepad_delegate);
+            }
+            let webview = builder.build();
 
             let (width, height) = new_window.viewport_size.get();
             if width > 0 && height > 0 {
@@ -456,6 +474,20 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
                 eprintln!("Failed to update bookmark: {error}");
             }
             state.reload_bookmarks();
+        }
+        MotoMessage::Gamepad(event, name, index) => {
+            let active_webview = state
+                .focused_window
+                .and_then(|id| state.windows.get(&id))
+                .and_then(|window| window.focused_webview)
+                .and_then(|id| state.webviews.get(&id))
+                .cloned();
+            if let (Some(delegate), Some(webview)) =
+                (state.gamepad_delegate.as_ref(), active_webview)
+            {
+                delegate.handle_gamepad_events(event, name, index, webview);
+            }
+            spin_servo(state);
         }
     }
 
@@ -640,9 +672,14 @@ fn subscription(_state: &MotoState) -> Subscription<MotoMessage> {
     ])
 }
 
+pub(crate) enum MotoServoEvent {
+    Wake,
+    Gamepad(gilrs::Event, String, GamepadIndex),
+}
+
 fn servo_events() -> impl Stream<Item = MotoMessage> {
     iced::stream::channel(16, |mut output: Sender<MotoMessage>| async move {
-        let (sender, mut receiver) = mpsc::unbounded::<()>();
+        let (sender, mut receiver) = mpsc::unbounded::<MotoServoEvent>();
 
         // Give the application the sender needed to construct Servo.
         if output
@@ -659,8 +696,14 @@ fn servo_events() -> impl Stream<Item = MotoMessage> {
         }
 
         // Forward subsequent Servo wake notifications to Iced.
-        while receiver.next().await.is_some() {
-            if output.send(MotoMessage::ServoWake).await.is_err() {
+        while let Some(event) = receiver.next().await {
+            let message = match event {
+                MotoServoEvent::Wake => MotoMessage::ServoWake,
+                MotoServoEvent::Gamepad(event, name, index) => {
+                    MotoMessage::Gamepad(event, name, index)
+                }
+            };
+            if output.send(message).await.is_err() {
                 break;
             }
         }
