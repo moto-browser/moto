@@ -208,6 +208,14 @@ fn iced_key_to_servo_key(value: IcedKey) -> Key {
             IcedNamedKey::Control => Key::Named(NamedKey::Control),
             IcedNamedKey::Enter => Key::Named(NamedKey::Enter),
             IcedNamedKey::Backspace => Key::Named(NamedKey::Backspace),
+            IcedNamedKey::ArrowLeft => Key::Named(NamedKey::ArrowLeft),
+            IcedNamedKey::ArrowRight => Key::Named(NamedKey::ArrowRight),
+            IcedNamedKey::ArrowUp => Key::Named(NamedKey::ArrowUp),
+            IcedNamedKey::ArrowDown => Key::Named(NamedKey::ArrowDown),
+            IcedNamedKey::Super => Key::Named(NamedKey::Meta),
+            IcedNamedKey::Space => Key::Character(" ".to_string()),
+            IcedNamedKey::Home => Key::Named(NamedKey::Home),
+            IcedNamedKey::End => Key::Named(NamedKey::End),
             _ => {
                 println!("Unhandled key: {:?}", value);
                 Key::Named(NamedKey::Unidentified)
