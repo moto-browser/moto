@@ -4,7 +4,9 @@ mod chrome;
 mod db;
 mod delegates;
 mod input;
+mod protocols;
 mod rendering;
+mod resources;
 mod webxr;
 mod window;
 
@@ -36,6 +38,7 @@ use crate::delegates::webview_delegate::{
     HistoryEvent, MotoWebViewDelegate, interaction_for_cursor,
 };
 use crate::input::handle_iced_event;
+use crate::protocols::protocol_registry;
 use crate::rendering::{ServoProgram, SharedFrame, render_servo};
 use crate::webxr::XrDiscoveryWebXrRegistry;
 use crate::window::MotoWindow;
@@ -134,6 +137,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<MotoSer
         .event_loop_waker(Box::new(MotoEventLoop {
             sender: sender.clone(),
         }))
+        .protocol_registry(protocol_registry())
         .build();
     servo.setup_logging();
 
@@ -158,7 +162,7 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<MotoSer
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
         .delegate(Rc::new(delegate))
         .gamepad_delegate(gamepad_delegate.clone())
-        .url("https://www.servo.org/".parse().unwrap())
+        .url("moto:newtab".parse().unwrap())
         .build();
 
     let (width, height) = initial_window.viewport_size.get();
