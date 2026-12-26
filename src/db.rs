@@ -34,10 +34,8 @@ fn database_path() -> PathBuf {
 impl MotoDb {
     pub fn new() -> Self {
         let path = database_path();
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).expect("Failed to create Moto data directory!");
-            }
+        if let Some(parent) = path.parent() && !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).expect("Failed to create Moto data directory!");
         }
         let db = Connection::open(&path).unwrap_or_else(|error| {
             panic!("Failed to open Moto DB at {}: {error}", path.display())

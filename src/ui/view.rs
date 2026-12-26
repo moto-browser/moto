@@ -155,7 +155,7 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
                 .padding([4, 4])
                 .height(32),
             button("🗘")
-                .on_press_maybe(webview.and_then(|w| Some(MotoMessage::RefreshTab(w.id()))))
+                .on_press_maybe(webview.map(|w| MotoMessage::RefreshTab(w.id())))
                 .padding([4, 4])
                 .height(32),
             // Address bar

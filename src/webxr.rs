@@ -8,7 +8,6 @@ use servo::webxr::WebXrRegistry;
 #[cfg(target_os = "windows")]
 use servo::webxr::{OpenXrAppInfo, OpenXrDiscovery};
 
-#[cfg_attr(target_os = "windows", expect(clippy::large_enum_variant))]
 enum XrDiscovery {
     #[cfg(target_os = "windows")]
     OpenXr(OpenXrDiscovery),
