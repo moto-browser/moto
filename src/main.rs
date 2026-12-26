@@ -2,6 +2,7 @@
 
 //! Moto's high-level runtime logic, handling Iced initialization and app state.
 
+mod cli;
 mod db;
 mod delegates;
 mod input;

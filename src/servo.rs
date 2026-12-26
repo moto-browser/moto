@@ -4,12 +4,14 @@
 
 use std::rc::Rc;
 
+use clap::Parser;
 use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::window::Id as IcedWindowId;
 use servo::{EventLoopWaker, GamepadIndex, RenderingContext, ServoBuilder, WebViewBuilder};
 
 use crate::MotoState;
+use crate::cli::Args;
 use crate::delegates::gamepad_delegate::MotoGamepadDelegate;
 use crate::delegates::webview_delegate::MotoWebViewDelegate;
 use crate::messaging::MotoMessage;
@@ -18,6 +20,8 @@ use crate::rendering::render_servo;
 use crate::webxr::XrDiscoveryWebXrRegistry;
 
 pub fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<MotoServoEvent>) {
+    let args = Args::parse();
+
     state.reload_history();
     state.reload_bookmarks();
 
@@ -57,7 +61,7 @@ pub fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<Mot
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
         .delegate(Rc::new(delegate))
         .gamepad_delegate(gamepad_delegate.clone())
-        .url("moto:newtab".parse().unwrap())
+        .url(args.url.parse().unwrap())
         .build();
 
     let (width, height) = initial_window.viewport_size.get();
