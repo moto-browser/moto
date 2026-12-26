@@ -1,24 +1,39 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use iced::{
-    Alignment, ContentFit, Element, Length,
-    alignment::Vertical,
-    widget::{
+    Alignment, Background, ContentFit, Element, Length, Theme, alignment::Vertical, widget::{
         button,
         image::{self, Handle},
         row, text,
-    },
-    window::Id as IcedWindowId,
+    }, window::Id as IcedWindowId,
 };
 use servo::WebViewId;
 
 use crate::MotoMessage;
 
+fn menubar_style(theme: &Theme, status: button::Status) -> button::Style {
+    let palette = theme.extended_palette();
+    let base = button::Style {
+        background: None,
+        text_color: palette.background.base.text,
+        ..button::Style::default()
+    };
+
+    match status {
+        button::Status::Hovered | button::Status::Pressed => button::Style {
+            background: Some(Background::Color(palette.primary.weak.color)),
+            ..base
+        },
+        _ => base,
+    }
+}
+
 pub fn menubar_button<'a>(text: &'a str) -> Element<'a, MotoMessage> {
     button(text)
         .padding([2, 4])
         .height(24)
-        .style(button::primary)
+        .on_press(MotoMessage::Noop)
+        .style(menubar_style)
         .into()
 }
 
@@ -33,7 +48,7 @@ pub fn menubar_list_item<'a>(
             .align_x(Alignment::Start),
     )
     .on_press(message)
-    .style(button::primary)
+    .style(menubar_style)
     .into()
 }
 
@@ -53,12 +68,12 @@ pub fn menubar_history_item<'a>(
                 .align_x(Alignment::Start),
         )
         .on_press(MotoMessage::NavigateTo(window_id, url))
-        .style(button::primary)
+        .style(menubar_style)
         .width(Length::Fill),
-        button("×")
+        button("X")
             .on_press(MotoMessage::HistoryRemove(id))
-            .style(button::primary)
-            .padding([0, 4]),
+            .style(menubar_style)
+            .padding([5, 4]),
     ]
     .width(Length::Fill)
     .into()

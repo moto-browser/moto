@@ -19,10 +19,11 @@ use iced::event::Status;
 use iced::futures::channel::mpsc::{self, Sender, UnboundedSender};
 use iced::futures::{SinkExt, Stream, StreamExt};
 use iced::widget::image::Handle as IcedImageHandle;
+use iced::widget::rule::Style;
 use iced::widget::shader::Shader;
 use iced::widget::{Row, button, column, container, mouse_area, row, scrollable, text, text_input};
 use iced::window::{self as IcedWindow, Id as IcedWindowId};
-use iced::{Element, Event, Length, Subscription, Task};
+use iced::{Color, Element, Event, Length, Subscription, Task, Theme};
 use iced_aw::menu::Item;
 use iced_aw::{Menu, menu_bar, menu_items};
 use servo::{
@@ -141,15 +142,12 @@ fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<MotoSer
         .build();
     servo.setup_logging();
 
+    // Create delegates
     let gamepad_delegate = Rc::new(MotoGamepadDelegate::new(sender));
 
     // Setup WebXR
     let webxr_registry = XrDiscoveryWebXrRegistry::new_boxed();
     servo.register_webxr_registry(webxr_registry);
-
-    // TODO: Make these configurable by user
-    servo.set_preference("dom_webgl2_enabled", servo::PrefValue::Bool(true));
-    servo.set_preference("dom_webgpu_enabled", servo::PrefValue::Bool(true));
 
     let delegate = MotoWebViewDelegate::new(
         initial_window.address_bar.clone(),
@@ -215,6 +213,7 @@ enum MotoMessage {
     NewWindow,
     ToggleBookmark(String, String),
     Gamepad(gilrs::Event, String, GamepadIndex),
+    Noop,
 }
 
 pub struct MotoEventLoop {
@@ -240,10 +239,20 @@ fn window_icon() -> iced::window::Icon {
         .expect("Failed to decode embedded window icon!")
 }
 
+fn theme(_state: &MotoState, _id: IcedWindowId) -> Theme {
+    let mut palette = Theme::Dark.palette();
+
+    // Replace primary (purple) color with orange.
+    palette.primary = Color::from_rgb8(247, 119, 0);
+
+    Theme::custom("Moto", palette)
+}
+
 fn main() -> iced::Result {
     iced::daemon(boot, update, view)
         .font(iced_aw::ICED_AW_FONT_BYTES)
         .subscription(subscription)
+        .theme(theme)
         .run()
 }
 
@@ -493,6 +502,7 @@ fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> {
             }
             spin_servo(state);
         }
+        MotoMessage::Noop => {},
     }
 
     Task::none()
@@ -609,6 +619,11 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
             (menubar_button("Help")), // TODO: Help
         )
         .height(24),
+        // Spacer
+        iced::widget::rule::horizontal(4).style(|theme: &Theme| Style {
+            color: theme.palette().background,
+            ..iced::widget::rule::default(theme)
+        }),
         // Tabs
         row![
             tab_strip,
@@ -622,18 +637,18 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                     webview
                         .and_then(|w| w.can_go_back().then(|| MotoMessage::HistoryBack(window_id)))
                 )
-                .padding([2, 4])
+                .padding([4, 4])
                 .height(32),
             button("→")
                 .on_press_maybe(webview.and_then(|w| {
                     w.can_go_forward()
                         .then(|| MotoMessage::HistoryForward(window_id))
                 }))
-                .padding([2, 4])
+                .padding([4, 4])
                 .height(32),
             button("🗘")
                 .on_press_maybe(webview.and_then(|w| Some(MotoMessage::RefreshTab(w.id()))))
-                .padding([2, 4])
+                .padding([4, 4])
                 .height(32),
             // Address bar
             text_input("Type URL here...", &window.address_bar.borrow_mut())
@@ -648,7 +663,7 @@ fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> 
                         )
                     })
                 }))
-                .padding([2, 4])
+                .padding([4, 4])
                 .height(32),
         ]
         .height(32),
