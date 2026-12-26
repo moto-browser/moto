@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles retrieving resources from the `res` folder for Moto.
+
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Mutex;

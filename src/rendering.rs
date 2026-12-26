@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles all the rendering logic for Moto, particularly as it relates
+//! to rendering the webviews from Servo.
+
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;

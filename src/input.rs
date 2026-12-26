@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles anything related to user input for Moto.
+
 use euclid::Point2D;
 use iced::Event;
 use iced::Task;

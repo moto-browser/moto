@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles anything related to the browser chrome of Moto.
+
 use iced::{
-    Alignment, Background, ContentFit, Element, Length, Theme, alignment::Vertical, widget::{
+    Alignment, Background, ContentFit, Element, Length, Theme,
+    alignment::Vertical,
+    widget::{
         button,
         image::{self, Handle},
         row, text,
-    }, window::Id as IcedWindowId,
+    },
+    window::Id as IcedWindowId,
 };
 use servo::WebViewId;
 

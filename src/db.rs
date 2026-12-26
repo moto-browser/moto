@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles anything related to Moto's SQLite persistence layer.
+
 use std::fs;
 use std::path::PathBuf;
 

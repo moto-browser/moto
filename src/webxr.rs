@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
+//! Handles initializing WebXR runtime discovery for Moto.
+
 use std::cell::RefCell;
 
 use servo::webxr::WebXrRegistry;
