@@ -2,6 +2,8 @@
 
 //! Moto's high-level runtime logic, handling Iced initialization and app state.
 
+#![windows_subsystem = "windows"]
+
 mod cli;
 mod db;
 mod delegates;
