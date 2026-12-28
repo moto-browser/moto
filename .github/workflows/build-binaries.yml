@@ -52,7 +52,9 @@ jobs:
             libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
             libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev \
             libfontconfig1-dev libfreetype6-dev libssl-dev libudev-dev \
-            libasound2-dev libpulse-dev
+            libasound2-dev libpulse-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            libgstreamer-plugins-bad1.0-dev libgstrtspserver-1.0-dev
 
       - name: Use LLVM 22 for bindgen (Linux)
         if: runner.os == 'Linux'
@@ -76,6 +78,32 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+
+      - name: Install GStreamer (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = '1.22.8'
+          $dir = Join-Path $env:RUNNER_TEMP 'dependencies'
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          foreach ($name in @("gstreamer-1.0-msvc-x86_64-$version.msi", "gstreamer-1.0-devel-msvc-x86_64-$version.msi")) {
+            $msi = Join-Path $env:RUNNER_TEMP $name
+            Invoke-WebRequest "https://github.com/servo/servo-build-deps/releases/download/msvc-deps/$name" -OutFile $msi
+            $process = Start-Process msiexec.exe -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$dir`"") -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "msiexec failed with exit code $($process.ExitCode) while extracting $name" }
+          }
+          $root = Join-Path $dir 'gstreamer\1.0\msvc_x86_64'
+          "GSTREAMER_1_0_ROOT_MSVC_X86_64=$root" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "$root\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Install GStreamer (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          curl -L -o /tmp/gstreamer.pkg https://github.com/servo/servo-build-deps/releases/download/macOS/gstreamer-1.0-1.22.3-universal.pkg
+          curl -L -o /tmp/gstreamer-devel.pkg https://github.com/servo/servo-build-deps/releases/download/macOS/gstreamer-1.0-devel-1.22.3-universal.pkg
+          sudo installer -pkg /tmp/gstreamer.pkg -target /
+          sudo installer -pkg /tmp/gstreamer-devel.pkg -target /
+          echo "/Library/Frameworks/GStreamer.framework/Versions/1.0/bin" >> "$GITHUB_PATH"
 
       - uses: Swatinem/rust-cache@v2
         with:

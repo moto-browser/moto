@@ -29,3 +29,9 @@ There's not really much set in stone! As experimentation here continues, the hop
 ## Development
 
 See [Servo's requirements for building](https://book.servo.org/building/building.html). Otherwise you should just be able to do `cargo build` and `cargo run`.
+
+Media support requires GStreamer development libraries and runtime plugins:
+
+- **Windows:** Install the GStreamer 1.22.8 MSVC x64 runtime and development packages, and add the GStreamer `bin` directory to `PATH`.
+- **Linux:** Install the GStreamer development and plugin packages for your distribution.
+- **macOS:** Install the GStreamer framework packages and add `/Library/Frameworks/GStreamer.framework/Versions/1.0/bin` to `PATH`.
