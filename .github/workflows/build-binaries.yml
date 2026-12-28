@@ -126,6 +126,7 @@ jobs:
 
           if [ "$RUNNER_OS" = "Windows" ]; then
             cp "target/${TARGET}/release/moto.exe" "dist/$out/"
+            pwsh -NoProfile -File scripts/package-gstreamer.ps1 "dist/$out"
             powershell -NoProfile -Command \
               "Compress-Archive -Path 'dist/$out' -DestinationPath 'dist/$out.zip'"
             archive="$out.zip"

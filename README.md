@@ -35,3 +35,5 @@ Media support requires GStreamer development libraries and runtime plugins:
 - **Windows:** Install the GStreamer 1.22.8 MSVC x64 runtime and development packages, and add the GStreamer `bin` directory to `PATH`.
 - **Linux:** Install the GStreamer development and plugin packages for your distribution.
 - **macOS:** Install the GStreamer framework packages and add `/Library/Frameworks/GStreamer.framework/Versions/1.0/bin` to `PATH`.
+
+When packaging for Windows, `scripts/package-gstreamer.ps1 <output-directory>` will bundle the required GStreamer DLLs next to `moto.exe`.
