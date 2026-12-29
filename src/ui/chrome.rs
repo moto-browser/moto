@@ -4,7 +4,7 @@
 
 use iced::{
     Alignment, Background, Element, Length, Theme,
-    widget::{button, row, text},
+    widget::{button, container, row, text},
     window::Id as IcedWindowId,
 };
 
@@ -76,4 +76,21 @@ pub fn menubar_history_item<'a>(
     ]
     .width(Length::Fill)
     .into()
+}
+
+pub fn status_text<'a>(text: Option<String>) -> Element<'a, MotoMessage> {
+    match text {
+        None => iced::widget::space().into(),
+        Some(text) => container(container(iced::widget::text(text)).padding([2, 4]).style(
+            |theme: &Theme| container::Style {
+                background: Some(Background::Color(
+                    theme.extended_palette().background.weak.color,
+                )),
+                ..container::Style::default()
+            },
+        ))
+        .height(Length::Fill)
+        .align_y(Alignment::End)
+        .into(),
+    }
 }

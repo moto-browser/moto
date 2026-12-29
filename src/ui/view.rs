@@ -4,7 +4,7 @@
 
 use iced::widget::rule::Style;
 use iced::widget::shader::Shader;
-use iced::widget::{button, column, container, mouse_area, row, text, text_input};
+use iced::widget::{Stack, button, column, container, mouse_area, row, text, text_input};
 use iced::window::Id as IcedWindowId;
 use iced::{Element, Length, Theme};
 use iced_aw::menu::Item;
@@ -15,7 +15,7 @@ use crate::delegates::webview_delegate::interaction_for_cursor;
 use crate::messaging::MotoMessage;
 use crate::rendering::ServoProgram;
 use crate::ui::browser_tab::{Tab, TabBar};
-use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item};
+use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item, status_text};
 
 pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> {
     let window = state
@@ -104,7 +104,7 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
             .collect()
     };
     let tab_strip = TabBar::new(window_id, tabs, id);
-    column![
+    let base_view = column![
         // Menubar
         menu_bar!(
             (
@@ -179,7 +179,11 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
             .width(Length::Fill)
             .height(Length::Fill),
         )
-        .interaction(interaction_for_cursor(window.cursor_state.get()))
-    ]
-    .into()
+        .interaction(interaction_for_cursor(window.cursor_state.get())),
+    ];
+    let status_text = status_text(webview.and_then(|w| w.status_text()));
+    let mut combined_view = Stack::new();
+    combined_view = combined_view.push(base_view);
+    combined_view = combined_view.push(status_text);
+    combined_view.into()
 }
