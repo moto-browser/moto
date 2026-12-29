@@ -3,16 +3,10 @@
 //! Handles anything related to the browser chrome of Moto.
 
 use iced::{
-    Alignment, Background, ContentFit, Element, Length, Theme,
-    alignment::Vertical,
-    widget::{
-        button,
-        image::{self, Handle},
-        row, text,
-    },
+    Alignment, Background, Element, Length, Theme,
+    widget::{button, row, text},
     window::Id as IcedWindowId,
 };
-use servo::WebViewId;
 
 use crate::MotoMessage;
 
@@ -81,41 +75,5 @@ pub fn menubar_history_item<'a>(
             .padding([5, 4]),
     ]
     .width(Length::Fill)
-    .into()
-}
-
-pub fn tab<'a>(
-    id: WebViewId,
-    window_id: IcedWindowId,
-    title: String,
-    favicon: Option<image::Handle>,
-    active: bool,
-) -> Element<'a, MotoMessage> {
-    let handle = favicon.unwrap_or(Handle::from_rgba(16, 16, vec![0; 1024]));
-    let style = if active {
-        button::primary
-    } else {
-        button::secondary
-    };
-    button(
-        row![
-            iced::widget::image(handle)
-                .width(16)
-                .height(16)
-                .content_fit(ContentFit::Contain),
-            text(format!(" {} ", title)) // TODO: Has to be a better way to do this
-                .size(12)
-                .width(Length::Fill)
-                .align_x(Alignment::Center),
-            button("X")
-                .on_press(MotoMessage::CloseTab(id, window_id))
-                .padding([0, 4])
-                .width(Length::Fill)
-                .style(style),
-        ]
-        .align_y(Vertical::Center),
-    )
-    .on_press(MotoMessage::TabSelected(id, window_id))
-    .style(style)
     .into()
 }

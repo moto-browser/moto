@@ -4,7 +4,7 @@
 
 use iced::widget::rule::Style;
 use iced::widget::shader::Shader;
-use iced::widget::{Row, button, column, container, mouse_area, row, scrollable, text, text_input};
+use iced::widget::{button, column, container, mouse_area, row, text, text_input};
 use iced::window::Id as IcedWindowId;
 use iced::{Element, Length, Theme};
 use iced_aw::menu::Item;
@@ -14,7 +14,8 @@ use crate::MotoState;
 use crate::delegates::webview_delegate::interaction_for_cursor;
 use crate::messaging::MotoMessage;
 use crate::rendering::ServoProgram;
-use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item, tab};
+use crate::ui::browser_tab::{Tab, TabBar};
+use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item};
 
 pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> {
     let window = state
@@ -85,7 +86,7 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
     } else {
         Menu::new(vec![Item::new(text("No bookmarks"))])
     };
-    let tabs: Vec<_> = {
+    let tabs: Vec<Tab> = {
         let favicons = state.favicons.borrow();
         window
             .tab_list
@@ -94,22 +95,15 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
                 let w = state.webviews.get(tab_id).expect("WebView became invalid!");
                 let mut title = w.page_title().unwrap_or("New Tab".to_string());
                 title.truncate(32);
-                tab(
-                    *tab_id,
-                    window_id,
+                Tab {
+                    id: *tab_id,
                     title,
-                    favicons.get(tab_id).cloned(),
-                    *tab_id == id,
-                )
+                    favicon: favicons.get(tab_id).cloned(),
+                }
             })
             .collect()
     };
-    let tab_strip = scrollable(Row::with_children(tabs).spacing(2))
-        .direction(scrollable::Direction::Horizontal(
-            scrollable::Scrollbar::hidden(),
-        ))
-        .width(Length::Fill)
-        .height(32);
+    let tab_strip = TabBar::new(window_id, tabs, id);
     column![
         // Menubar
         menu_bar!(

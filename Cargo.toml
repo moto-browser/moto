@@ -11,7 +11,7 @@ euclid = "0.22.14"
 gilrs = "0.11.2"
 gleam = "0.15" # Keep in sync with Servo version
 headers = "0.4"
-iced = { version = "0.14.0", features = ["image"] }
+iced = { version = "0.14.0", features = ["advanced", "image"] }
 iced_aw = { version = "0.14.0", features = ["full"] }
 log = "0.4.35"
 mime_guess = "2.0.5"

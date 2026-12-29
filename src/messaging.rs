@@ -2,6 +2,7 @@
 
 //! Handles anything related to Iced message passing for Moto.
 
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 
@@ -37,6 +38,7 @@ pub enum MotoMessage {
     NewTab(IcedWindowId),
     CloseTab(WebViewId, IcedWindowId),
     TabSelected(WebViewId, IcedWindowId),
+    TabReordered(IcedWindowId, Vec<WebViewId>),
     RefreshTab(WebViewId),
     NewWindow,
     ToggleBookmark(String, String),
@@ -202,6 +204,19 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 w.show();
             }
             render_servo(state, window_id);
+        }
+        MotoMessage::TabReordered(window_id, order) => {
+            let window = state
+                .windows
+                .get_mut(&window_id)
+                .expect("Failed to get window!");
+            let mut seen = HashSet::with_capacity(order.len());
+            if order.len() == window.tab_list.len()
+                && order.iter().all(|id| window.tab_list.contains(id))
+                && order.iter().all(|id| seen.insert(*id))
+            {
+                window.tab_list = order;
+            }
         }
         MotoMessage::RefreshTab(id) => {
             if let Some(w) = state.webviews.get(&id) {

@@ -7,6 +7,7 @@ use iced::{Color, Theme};
 
 use crate::MotoState;
 
+pub mod browser_tab;
 pub mod chrome;
 pub mod view;
 pub mod window;
