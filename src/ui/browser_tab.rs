@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 //! A draggable, reorderable tab bar for Moto.
-//! 
+//!
 //! Vendored+adapted from `iced_draggable_tabs` to be Moto-specific.
 
 use iced::advanced::image as core_image;
