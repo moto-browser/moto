@@ -93,7 +93,7 @@ pub fn spin_servo(state: &mut MotoState) {
     }
 }
 
-pub(crate) enum MotoServoEvent {
+pub enum MotoServoEvent {
     Wake,
     Gamepad(gilrs::Event, String, GamepadIndex),
 }
