@@ -1,10 +1,8 @@
-# Moto
+# <img src="res/moto.svg" alt="Moto Logo" width="20px"> Moto
 
-<p align="center">
-  <img src="res/moto.svg" alt="Moto Logo" width="256px">
-</p>
+Moto is a web browser based on [Iced](https://iced.rs) and the [Servo browser engine](https://github.com/servo/servo).
 
-Moto is an experimental browser based on [Iced](https://iced.rs) and the [Servo browser engine](https://github.com/servo/servo).
+![Moto Screenshot](res/moto_screenshot.png)
 
 ## Setting Expectations
 
@@ -15,16 +13,16 @@ Moto is an experimental browser based on [Iced](https://iced.rs) and the [Servo 
 
 Experimenting with implementing features to see what a more developed, user-focused browser for Servo can look like. These include things like:
 
-- Favorites/Bookmarks
-- History
-- Saved passwords/Autofill
-- Download Managing
-- WebExtensions
+- [x] Favorites/Bookmarks
+- [x] History
+- [ ] Saved passwords/Autofill
+- [ ] Download Managing
+- [ ] WebExtensions
 - And more!
 
 ## Long-Term Goals
 
-There's not really much set in stone! As experimentation here continues, the hope is that it will help inform the development of Servo's embedding API, much in the same way that [other embedders](https://servo.org/made-with/) already have.
+The ultimate long term goal of Moto is to become daily-driveable! As development here progresses, the hope is that it will help inform the development of Servo's embedding API, much in the same way that [other embedders](https://servo.org/made-with/) already have.
 
 ## Development
 
