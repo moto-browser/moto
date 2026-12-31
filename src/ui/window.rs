@@ -10,6 +10,7 @@ use euclid::Point2D;
 use servo::{Cursor, DevicePixel, SoftwareRenderingContext, WebViewId};
 
 use crate::SharedFrame;
+use crate::ui::widgets::context_menu::OpenContextMenu;
 
 pub struct MotoWindow {
     pub rendering_context: Rc<SoftwareRenderingContext>,
@@ -21,6 +22,7 @@ pub struct MotoWindow {
     pub cursor_state: Rc<Cell<Cursor>>,
     pub viewport_size: Rc<Cell<(u32, u32)>>,
     pub tab_list: Vec<WebViewId>,
+    pub context_menu: Option<OpenContextMenu>,
 }
 
 impl Default for MotoWindow {
@@ -35,6 +37,7 @@ impl Default for MotoWindow {
             cursor_state: Rc::new(Cell::new(Cursor::Default)),
             viewport_size: Rc::new(Cell::new((0, 0))),
             tab_list: vec![],
+            context_menu: None,
         }
     }
 }

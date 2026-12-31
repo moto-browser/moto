@@ -6,16 +6,18 @@ use iced::widget::rule::Style;
 use iced::widget::shader::Shader;
 use iced::widget::{Stack, button, column, container, mouse_area, row, text, text_input};
 use iced::window::Id as IcedWindowId;
-use iced::{Element, Length, Theme};
+use iced::{Element, Length, Point, Theme};
 use iced_aw::menu::Item;
 use iced_aw::{Menu, menu_bar, menu_items};
 
 use crate::MotoState;
 use crate::delegates::webview_delegate::interaction_for_cursor;
+use crate::input::CHROME_HEIGHT;
 use crate::messaging::MotoMessage;
 use crate::rendering::ServoProgram;
-use crate::ui::browser_tab::{Tab, TabBar};
 use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item, status_text};
+use crate::ui::widgets::tab_bar::{Tab, TabBar};
+use crate::ui::widgets::context_menu::{ContextMenuHost, menu_element};
 
 pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> {
     let window = state
@@ -185,5 +187,20 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
     let mut combined_view = Stack::new();
     combined_view = combined_view.push(base_view);
     combined_view = combined_view.push(status_text);
-    combined_view.into()
+    let combined_view: Element<'_, MotoMessage> = combined_view.into();
+
+    match window
+        .context_menu
+        .as_ref()
+        .filter(|open| open.webview_id == id)
+    {
+        Some(open) => {
+            let rect = open.menu.position();
+            let position = Point::new(rect.min.x as f32, rect.min.y as f32 + CHROME_HEIGHT);
+            ContextMenuHost::new(combined_view, window_id)
+                .menu(position, menu_element(&open.menu, window_id))
+                .into()
+        }
+        None => combined_view,
+    }
 }

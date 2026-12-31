@@ -5,12 +5,26 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use iced::mouse::Interaction;
-use servo::{Cursor, LoadStatus, PixelFormat, WebView, WebViewDelegate, WebViewId};
+use servo::{
+    ContextMenu, CreateNewWebViewRequest, Cursor, EmbedderControl, EmbedderControlId, LoadStatus,
+    PixelFormat, WebView, WebViewDelegate, WebViewId,
+};
 use url::Url;
 
 pub enum HistoryEvent {
     Visit(Url),
     Title { url: Url, title: String },
+}
+
+pub enum EmbedderControlEvent {
+    ShowContextMenu {
+        webview_id: WebViewId,
+        menu: ContextMenu,
+    },
+    HideContextMenu {
+        webview_id: WebViewId,
+        id: EmbedderControlId,
+    },
 }
 
 pub struct MotoWebViewDelegate {
@@ -19,6 +33,7 @@ pub struct MotoWebViewDelegate {
     frame_dirty: Rc<Cell<bool>>,
     favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
     history_events: Rc<RefCell<Vec<HistoryEvent>>>,
+    embedder_control_events: Rc<RefCell<Vec<EmbedderControlEvent>>>,
     current_url: RefCell<Option<Url>>,
     navigation_history: RefCell<Vec<Url>>,
 }
@@ -30,6 +45,7 @@ impl MotoWebViewDelegate {
         frame_dirty: Rc<Cell<bool>>,
         favicons: Rc<RefCell<HashMap<WebViewId, iced::widget::image::Handle>>>,
         history_events: Rc<RefCell<Vec<HistoryEvent>>>,
+        embedder_control_events: Rc<RefCell<Vec<EmbedderControlEvent>>>,
     ) -> Self {
         Self {
             address_bar,
@@ -37,6 +53,7 @@ impl MotoWebViewDelegate {
             frame_dirty,
             favicons,
             history_events,
+            embedder_control_events,
             current_url: RefCell::new(None),
             navigation_history: RefCell::new(Vec::new()),
         }
@@ -98,6 +115,31 @@ impl WebViewDelegate for MotoWebViewDelegate {
         }
 
         *self.navigation_history.borrow_mut() = entries;
+    }
+
+    fn show_embedder_control(&self, webview: WebView, embedder_control: EmbedderControl) {
+        if let EmbedderControl::ContextMenu(menu) = embedder_control {
+            self.embedder_control_events
+                .borrow_mut()
+                .push(EmbedderControlEvent::ShowContextMenu {
+                    webview_id: webview.id(),
+                    menu,
+                });
+        }
+    }
+
+    fn hide_embedder_control(&self, webview: WebView, control_id: EmbedderControlId) {
+        self.embedder_control_events
+            .borrow_mut()
+            .push(EmbedderControlEvent::HideContextMenu {
+                webview_id: webview.id(),
+                id: control_id,
+            });
+    }
+
+    fn request_create_new(&self, _parent_webview: WebView, _request: CreateNewWebViewRequest) {
+        // TODO: Create a new Moto tab/webview for window.open() and
+        // "Open Link/Image in New Tab/Window" functionality.
     }
 }
 

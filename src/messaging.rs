@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::str::FromStr;
 
-use ::servo::{GamepadIndex, WebViewBuilder, WebViewId};
+use ::servo::{ContextMenuAction, GamepadIndex, WebViewBuilder, WebViewId};
 use iced::event::Status;
 use iced::futures::channel::mpsc::UnboundedSender;
 use iced::window::{self as IcedWindow, Id as IcedWindowId};
@@ -42,6 +42,8 @@ pub enum MotoMessage {
     RefreshTab(WebViewId),
     NewWindow,
     ToggleBookmark(String, String),
+    ContextMenuSelect(IcedWindowId, ContextMenuAction),
+    ContextMenuDismiss(IcedWindowId),
     Gamepad(gilrs::Event, String, GamepadIndex),
     Noop,
 }
@@ -154,6 +156,7 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 window.frame_dirty.clone(),
                 state.favicons.clone(),
                 state.history_events.clone(),
+                state.embedder_control_events.clone(),
             );
             let mut builder = WebViewBuilder::new(servo, window.rendering_context.clone())
                 .delegate(Rc::new(delegate))
@@ -177,6 +180,13 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 .windows
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
+            if window
+                .context_menu
+                .as_ref()
+                .is_some_and(|open| open.webview_id == id)
+            {
+                window.context_menu = None;
+            }
             if let Some((_, w)) = state.webviews.remove_entry(&id) {
                 w.hide();
             }
@@ -195,6 +205,7 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 .windows
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
+            window.context_menu = None;
             if let Some(old_id) = window.focused_webview.replace(id)
                 && let Some(w) = state.webviews.get(&old_id)
             {
@@ -242,6 +253,7 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 new_window.frame_dirty.clone(),
                 state.favicons.clone(),
                 state.history_events.clone(),
+                state.embedder_control_events.clone(),
             );
 
             let mut builder = WebViewBuilder::new(servo, new_window.rendering_context.clone())
@@ -274,6 +286,22 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 eprintln!("Failed to update bookmark: {error}");
             }
             state.reload_bookmarks();
+        }
+        MotoMessage::ContextMenuSelect(window_id, action) => {
+            if let Some(window) = state.windows.get_mut(&window_id)
+                && let Some(open) = window.context_menu.take()
+            {
+                open.menu.select(action);
+            }
+            spin_servo(state);
+        }
+        MotoMessage::ContextMenuDismiss(window_id) => {
+            if let Some(window) = state.windows.get_mut(&window_id)
+                && let Some(open) = window.context_menu.take()
+            {
+                open.menu.dismiss();
+            }
+            spin_servo(state);
         }
         MotoMessage::Gamepad(event, name, index) => {
             let active_webview = state

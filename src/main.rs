@@ -27,11 +27,12 @@ use iced::{Subscription, Task};
 
 use crate::db::{HistoryEntry, MotoDb, SiteInfo};
 use crate::delegates::gamepad_delegate::MotoGamepadDelegate;
-use crate::delegates::webview_delegate::HistoryEvent;
+use crate::delegates::webview_delegate::{EmbedderControlEvent, HistoryEvent};
 use crate::messaging::{MotoMessage, update};
 use crate::rendering::SharedFrame;
 use crate::servo::{MotoServoEvent, servo_events};
 use crate::ui::view::view;
+use crate::ui::widgets::context_menu::OpenContextMenu;
 use crate::ui::window::MotoWindow;
 use crate::ui::{theme, window_icon};
 
@@ -45,6 +46,7 @@ struct MotoState {
     webviews: HashMap<WebViewId, WebView>,
     favicons: Rc<RefCell<HashMap<WebViewId, IcedImageHandle>>>,
     history_events: Rc<RefCell<Vec<HistoryEvent>>>,
+    embedder_control_events: Rc<RefCell<Vec<EmbedderControlEvent>>>,
     history: Vec<HistoryEntry>,
     bookmarks: Vec<SiteInfo>,
     windows: HashMap<IcedWindowId, MotoWindow>,
@@ -60,6 +62,7 @@ impl Default for MotoState {
             webviews: HashMap::new(),
             favicons: Default::default(),
             history_events: Default::default(),
+            embedder_control_events: Default::default(),
             history: Vec::new(),
             bookmarks: Vec::new(),
             windows: HashMap::new(),
@@ -107,6 +110,40 @@ impl MotoState {
 
         if history_changed {
             self.reload_history();
+        }
+    }
+
+    fn process_embedder_control_events(&mut self) {
+        let events: Vec<EmbedderControlEvent> = self
+            .embedder_control_events
+            .borrow_mut()
+            .drain(..)
+            .collect();
+
+        for event in events {
+            match event {
+                EmbedderControlEvent::ShowContextMenu { webview_id, menu } => {
+                    if let Some(window) = self
+                        .windows
+                        .values_mut()
+                        .find(|window| window.tab_list.contains(&webview_id))
+                    {
+                        window.context_menu = Some(OpenContextMenu { webview_id, menu });
+                    }
+                }
+                EmbedderControlEvent::HideContextMenu { webview_id, id } => {
+                    if let Some(window) = self
+                        .windows
+                        .values_mut()
+                        .find(|window| window.tab_list.contains(&webview_id))
+                        && window.context_menu.as_ref().is_some_and(|open| {
+                            open.webview_id == webview_id && open.menu.id() == id
+                        })
+                    {
+                        window.context_menu = None;
+                    }
+                }
+            }
         }
     }
 }

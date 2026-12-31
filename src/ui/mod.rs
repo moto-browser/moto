@@ -7,9 +7,9 @@ use iced::{Color, Theme};
 
 use crate::MotoState;
 
-pub mod browser_tab;
 pub mod chrome;
 pub mod view;
+pub mod widgets;
 pub mod window;
 
 const WINDOW_ICON_BYTES: &[u8] = include_bytes!("../../res/moto32.png");

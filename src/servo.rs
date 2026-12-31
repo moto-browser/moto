@@ -56,6 +56,7 @@ pub fn initialize_servo(state: &mut MotoState, sender: mpsc::UnboundedSender<Mot
         initial_window.frame_dirty.clone(),
         state.favicons.clone(),
         state.history_events.clone(),
+        state.embedder_control_events.clone(),
     );
 
     let webview = WebViewBuilder::new(&servo, initial_window.rendering_context.clone())
@@ -81,6 +82,7 @@ pub fn spin_servo(state: &mut MotoState) {
         servo.spin_event_loop();
     }
     state.process_history_events();
+    state.process_embedder_control_events();
 
     let dirty_windows: Vec<IcedWindowId> = state
         .windows
