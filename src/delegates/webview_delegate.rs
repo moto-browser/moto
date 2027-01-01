@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use iced::mouse::Interaction;
 use servo::{
-    ContextMenu, CreateNewWebViewRequest, Cursor, EmbedderControl, EmbedderControlId, LoadStatus,
-    PixelFormat, WebView, WebViewDelegate, WebViewId,
+    ColorPicker, ContextMenu, CreateNewWebViewRequest, Cursor, EmbedderControl, EmbedderControlId,
+    LoadStatus, PixelFormat, WebView, WebViewDelegate, WebViewId,
 };
 use url::Url;
 
@@ -21,7 +21,11 @@ pub enum EmbedderControlEvent {
         webview_id: WebViewId,
         menu: ContextMenu,
     },
-    HideContextMenu {
+    ShowColorPicker {
+        webview_id: WebViewId,
+        picker: ColorPicker,
+    },
+    HideControl {
         webview_id: WebViewId,
         id: EmbedderControlId,
     },
@@ -118,20 +122,45 @@ impl WebViewDelegate for MotoWebViewDelegate {
     }
 
     fn show_embedder_control(&self, webview: WebView, embedder_control: EmbedderControl) {
-        if let EmbedderControl::ContextMenu(menu) = embedder_control {
-            self.embedder_control_events
-                .borrow_mut()
-                .push(EmbedderControlEvent::ShowContextMenu {
-                    webview_id: webview.id(),
-                    menu,
-                });
+        match embedder_control {
+            EmbedderControl::SelectElement(_select_element) => {
+                println!("TODO: Select element support")
+            }
+            EmbedderControl::ColorPicker(color_picker) => {
+                self.embedder_control_events.borrow_mut().push(
+                    EmbedderControlEvent::ShowColorPicker {
+                        webview_id: webview.id(),
+                        picker: color_picker,
+                    },
+                );
+            }
+            EmbedderControl::FilePicker(_file_picker) => {
+                println!("TODO: File picker support")
+            }
+            EmbedderControl::InputMethod(_input_method_control) => {
+                println!("TODO: InputMethod handling")
+            }
+            EmbedderControl::SimpleDialog(_simple_dialog) => {
+                println!("TODO: Dialog support")
+            }
+            EmbedderControl::ContextMenu(context_menu) => {
+                self.embedder_control_events.borrow_mut().push(
+                    EmbedderControlEvent::ShowContextMenu {
+                        webview_id: webview.id(),
+                        menu: context_menu,
+                    },
+                );
+            }
+            EmbedderControl::Tooltip(tooltip_control) => {
+                println!("Tooltip: {}", tooltip_control.text)
+            }
         }
     }
 
     fn hide_embedder_control(&self, webview: WebView, control_id: EmbedderControlId) {
         self.embedder_control_events
             .borrow_mut()
-            .push(EmbedderControlEvent::HideContextMenu {
+            .push(EmbedderControlEvent::HideControl {
                 webview_id: webview.id(),
                 id: control_id,
             });

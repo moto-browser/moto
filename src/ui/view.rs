@@ -16,8 +16,10 @@ use crate::input::CHROME_HEIGHT;
 use crate::messaging::MotoMessage;
 use crate::rendering::ServoProgram;
 use crate::ui::chrome::{menubar_button, menubar_history_item, menubar_list_item, status_text};
+use crate::ui::widgets::color_picker::color_picker_element;
+use crate::ui::widgets::context_menu::menu_element;
+use crate::ui::widgets::overlay_host::OverlayHost;
 use crate::ui::widgets::tab_bar::{Tab, TabBar};
-use crate::ui::widgets::context_menu::{ContextMenuHost, menu_element};
 
 pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessage> {
     let window = state
@@ -187,20 +189,27 @@ pub fn view(state: &MotoState, window_id: IcedWindowId) -> Element<'_, MotoMessa
     let mut combined_view = Stack::new();
     combined_view = combined_view.push(base_view);
     combined_view = combined_view.push(status_text);
-    let combined_view: Element<'_, MotoMessage> = combined_view.into();
+    let mut combined_view: Element<'_, MotoMessage> = combined_view.into();
 
-    match window
+    if let Some(open) = window
+        .color_picker
+        .as_ref()
+        .filter(|open| open.webview_id == id)
+    {
+        combined_view = color_picker_element(combined_view, window_id, open);
+    }
+
+    if let Some(open) = window
         .context_menu
         .as_ref()
         .filter(|open| open.webview_id == id)
     {
-        Some(open) => {
-            let rect = open.menu.position();
-            let position = Point::new(rect.min.x as f32, rect.min.y as f32 + CHROME_HEIGHT);
-            ContextMenuHost::new(combined_view, window_id)
-                .menu(position, menu_element(&open.menu, window_id))
-                .into()
-        }
-        None => combined_view,
+        let rect = open.menu.position();
+        let position = Point::new(rect.min.x as f32, rect.min.y as f32 + CHROME_HEIGHT);
+        combined_view = OverlayHost::new(combined_view, MotoMessage::ContextMenuDismiss(window_id))
+            .positioned(position, menu_element(&open.menu, window_id))
+            .into();
     }
+
+    combined_view
 }

@@ -34,6 +34,9 @@ pub fn handle_iced_event(
         .windows
         .get_mut(&window_id)
         .expect("Failed to get window!");
+    if window.color_picker.is_some() {
+        return Task::none();
+    }
     let Some(webview) = window.focused_webview.and_then(|w| state.webviews.get(&w)) else {
         return Task::none();
     };

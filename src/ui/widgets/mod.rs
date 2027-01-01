@@ -2,5 +2,7 @@
 
 //! Custom widgets with more customized functionality for Moto
 
-pub mod tab_bar;
+pub mod color_picker;
 pub mod context_menu;
+pub mod overlay_host;
+pub mod tab_bar;

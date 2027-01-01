@@ -32,6 +32,7 @@ use crate::messaging::{MotoMessage, update};
 use crate::rendering::SharedFrame;
 use crate::servo::{MotoServoEvent, servo_events};
 use crate::ui::view::view;
+use crate::ui::widgets::color_picker::OpenColorPicker;
 use crate::ui::widgets::context_menu::OpenContextMenu;
 use crate::ui::window::MotoWindow;
 use crate::ui::{theme, window_icon};
@@ -131,16 +132,31 @@ impl MotoState {
                         window.context_menu = Some(OpenContextMenu { webview_id, menu });
                     }
                 }
-                EmbedderControlEvent::HideContextMenu { webview_id, id } => {
+                EmbedderControlEvent::ShowColorPicker { webview_id, picker } => {
                     if let Some(window) = self
                         .windows
                         .values_mut()
                         .find(|window| window.tab_list.contains(&webview_id))
-                        && window.context_menu.as_ref().is_some_and(|open| {
-                            open.webview_id == webview_id && open.menu.id() == id
-                        })
                     {
-                        window.context_menu = None;
+                        window.color_picker = Some(OpenColorPicker { webview_id, picker });
+                    }
+                }
+                EmbedderControlEvent::HideControl { webview_id, id } => {
+                    if let Some(window) = self
+                        .windows
+                        .values_mut()
+                        .find(|window| window.tab_list.contains(&webview_id))
+                    {
+                        if window.context_menu.as_ref().is_some_and(|open| {
+                            open.webview_id == webview_id && open.menu.id() == id
+                        }) {
+                            window.context_menu = None;
+                        }
+                        if window.color_picker.as_ref().is_some_and(|open| {
+                            open.webview_id == webview_id && open.picker.id() == id
+                        }) {
+                            window.color_picker = None;
+                        }
                     }
                 }
             }

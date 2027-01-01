@@ -10,7 +10,7 @@ use ::servo::{ContextMenuAction, GamepadIndex, WebViewBuilder, WebViewId};
 use iced::event::Status;
 use iced::futures::channel::mpsc::UnboundedSender;
 use iced::window::{self as IcedWindow, Id as IcedWindowId};
-use iced::{Event, Task};
+use iced::{Color, Event, Task};
 use url::Url;
 
 use crate::MotoState;
@@ -18,6 +18,7 @@ use crate::delegates::webview_delegate::MotoWebViewDelegate;
 use crate::input::handle_iced_event;
 use crate::rendering::render_servo;
 use crate::servo::{MotoServoEvent, initialize_servo, spin_servo};
+use crate::ui::widgets::color_picker::to_rgb_color;
 use crate::ui::window::MotoWindow;
 use crate::ui::window_icon;
 
@@ -44,6 +45,8 @@ pub enum MotoMessage {
     ToggleBookmark(String, String),
     ContextMenuSelect(IcedWindowId, ContextMenuAction),
     ContextMenuDismiss(IcedWindowId),
+    ColorPickerSubmit(IcedWindowId, Color),
+    ColorPickerCancel(IcedWindowId),
     Gamepad(gilrs::Event, String, GamepadIndex),
     Noop,
 }
@@ -187,6 +190,13 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
             {
                 window.context_menu = None;
             }
+            if window
+                .color_picker
+                .as_ref()
+                .is_some_and(|open| open.webview_id == id)
+            {
+                window.color_picker = None;
+            }
             if let Some((_, w)) = state.webviews.remove_entry(&id) {
                 w.hide();
             }
@@ -206,6 +216,7 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 .get_mut(&window_id)
                 .expect("Failed to get window!");
             window.context_menu = None;
+            window.color_picker = None;
             if let Some(old_id) = window.focused_webview.replace(id)
                 && let Some(w) = state.webviews.get(&old_id)
             {
@@ -300,6 +311,21 @@ pub fn update(state: &mut MotoState, message: MotoMessage) -> Task<MotoMessage> 
                 && let Some(open) = window.context_menu.take()
             {
                 open.menu.dismiss();
+            }
+            spin_servo(state);
+        }
+        MotoMessage::ColorPickerSubmit(window_id, color) => {
+            if let Some(window) = state.windows.get_mut(&window_id)
+                && let Some(mut open) = window.color_picker.take()
+            {
+                open.picker.select(Some(to_rgb_color(color)));
+                open.picker.submit();
+            }
+            spin_servo(state);
+        }
+        MotoMessage::ColorPickerCancel(window_id) => {
+            if let Some(window) = state.windows.get_mut(&window_id) {
+                window.color_picker = None;
             }
             spin_servo(state);
         }
